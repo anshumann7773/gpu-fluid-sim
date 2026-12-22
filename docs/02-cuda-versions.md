@@ -12,7 +12,7 @@ One cell update reads 9 floats and writes 9 floats: `18 × 4 bytes = 72 bytes`. 
 
 The real limit is lower, because no program reaches peak bandwidth. That is why `bandwidth.cu` measures it: it copies 9 values per cell and does no physics.
 
-The arithmetic is roughly 100 operations per cell. At 4,400 MLUPS that is about 0.4 trillion operations per second, and a T4 can do about 8 trillion. So the processor would be waiting for memory most of the time. The way to go faster is to **move less data**, not to calculate less.
+The arithmetic is roughly 100 operations per cell. At 4,400 MLUPS that is about 0.4 trillion operations per second, and a T4 can do about 8 trillion. So the processor waits for memory most of the time. The way to go faster is to **move less data**, not to calculate less.
 
 ## CUDA words you need
 
@@ -82,6 +82,28 @@ That is about 1.8× less traffic. The gain in practice is smaller, because step 
 
 **Why not simply put the fused version into shared memory?** Each value is read only once per step. A cache only helps if you use something more than once.
 
+## What we measured
+
+On a Tesla T4 in Google Colab, in MLUPS:
+
+| Version | 400 × 100 | 1600 × 400 | 4096 × 1024 |
+|---|---|---|---|
+| Naive | 2,686 | 1,467 | 1,548 |
+| Fused, AoS | 1,977 | 1,917 | 1,959 |
+| Fused, SoA | 5,592 | 2,924 | 3,096 |
+| Two-step | 6,267 | 4,798 | 4,843 |
+
+`bandwidth.cu` measured 241.8 GB/s, so the limit for one step at a time is `241.8 ÷ 0.072 ≈ 3,359 MLUPS`.
+
+What this tells us, on the largest grid:
+
+- **Fused is 2.0× as fast as naive.** Half the traffic, twice the speed. This confirms that memory is the bottleneck.
+- **Fused reaches 92% of the measured limit.** Tuning the arithmetic would gain almost nothing.
+- **Two-step is 1.56× as fast as fused, and 44% above the one-step limit.** That is only possible because it moves less data. The traffic alone would allow about 1.8×; the rest is lost to border work and waiting.
+- **AoS costs 37% of the speed** with exactly the same arithmetic.
+
+**Why is the small grid faster than the "limit"?** At 400 × 100 both arrays together take 2.9 MB. The T4 has a 4 MB L2 cache, so most reads probably never reach device memory. The limit only applies to grids larger than the cache.
+
 ## How we know the code is correct
 
 - `tests/check_physics.py` compares the reference solver with an exact solution and checks the rhythm of the vortices.
@@ -99,4 +121,4 @@ That is about 1.8× less traffic. The gain in practice is smaller, because step 
 7. Why do neighbouring tiles overlap in the two-step version? What does that cost?
 8. Would three or four steps per trip be even better? (Think about the size of the border and of shared memory.)
 9. Why do we time with CUDA events and not simply with a CPU clock around the loop?
-10. Why is the GPU slower per cell on a small grid?
+10. On the 400 × 100 grid the fused version is faster than the memory limit. How can that be?
