@@ -11,8 +11,8 @@ A 2D fluid solver (Lattice Boltzmann method) written from scratch in **CUDA**, o
 
 ## Results
 
-- **4,843 million cell updates per second** on a Tesla T4, 3.1× the first CUDA version.
-- **44% above the limit** that the T4's measured memory speed sets for ordinary one-step solvers, by computing two time steps per trip to GPU memory.
+- **Up to 4,843 million cell updates per second** on a Tesla T4, 3.1× the first CUDA version. A second run on another Colab T4 session gave 3,854 (2.5×), most likely because the GPU lowers its clock when it gets warm.
+- **14% to 44% above the limit** that the T4's measured memory speed sets for ordinary one-step solvers, by computing two time steps per trip to GPU memory.
 - **Every version is checked** against a reference solver, which itself is checked against an exact solution.
 
 ![Speed of each version](results/benchmark.png)
@@ -26,7 +26,7 @@ A 2D fluid solver (Lattice Boltzmann method) written from scratch in **CUDA**, o
 | CUDA fused, SoA | one kernel, half the memory traffic | 5,592 | 2,924 | 3,096 |
 | **CUDA two-step** | two time steps in shared memory | **6,267** | **4,798** | **4,843** |
 
-Million cell updates per second (MLUPS), median of 3 runs, single precision. Tesla T4 and Intel Xeon at 2.0 GHz in Google Colab, nvcc 13.0. Raw numbers: [results/benchmark.json](results/benchmark.json).
+Million cell updates per second (MLUPS), median of 3 runs, single precision. Tesla T4 and Intel Xeon at 2.0 GHz in Google Colab, nvcc 13.0. Raw numbers: [results/benchmark.json](results/benchmark.json). The table shows the first of two full benchmarks; [the second one and why it differs](docs/02-cuda-versions.md#the-same-benchmark-a-second-time).
 
 The CPU has only 2 threads, so the 44× between the C++ solver and the GPU says as much about that small CPU as about the GPU.
 
@@ -51,7 +51,9 @@ The solver needs 40,000 time steps to find the average flow around one obstacle.
 | Surrogate, including input preparation | 39 ms (17× faster) |
 | Surrogate, network only | 8 ms |
 
-Creating the training simulations and training took about 40 minutes on that machine, so the surrogate pays off after roughly 4,000 predictions. Raw numbers: [errors](results/surrogate_error.json), [speed](results/surrogate_speed_cpu.json).
+**On a Tesla T4** the network needs only 0.9 ms per flow (64 at a time), but preparing the input on the CPU takes 52 ms. Our own CUDA solver is the fair opponent there. At its best measured speed it would need about 115 ms, so the surrogate is about 2× faster, and nearly all of its time is the input preparation. The median error on 16 new flows was 5.3%.
+
+Creating the training simulations and training took about 40 minutes on the 4-thread CPU, so the surrogate pays off there after roughly 4,000 predictions. Raw numbers: [errors](results/surrogate_error.json), [CPU speed](results/surrogate_speed_cpu.json), [T4 speed](results/surrogate_speed_cuda.json).
 
 ## How it works
 
