@@ -3,7 +3,7 @@ import csv
 import gzip
 import json
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -16,6 +16,7 @@ class Kernel:
     launches: list = field(default_factory=list)    # from the trace
     counters: list = field(default_factory=list)    # from the measured launches
     samples: list = field(default_factory=list)     # why it was waiting, for all sizes together
+    label: str = ""                                 # the name, with the size if there are several
 
     @property
     def nanoseconds(self):
@@ -118,8 +119,11 @@ def load(folder):
     for line in read(folder, "samples"):
         if line["type"] == "samples":
             samples[short_name(line["name"])].append(line)
+    names = Counter(kernel.name for kernel in kernels.values())
     for kernel in kernels.values():
         kernel.samples = samples[kernel.name]
+        size = f" ({kernel.threads:,.0f} threads)" if names[kernel.name] > 1 else ""
+        kernel.label = kernel.name + size
 
     sources = Path(folder) / "sources.json"
     return Recording(

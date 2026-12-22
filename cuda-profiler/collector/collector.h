@@ -84,7 +84,6 @@ private:
 // One kernel launch, seen from the CPU at the moment of the call.
 struct Launch {
     CUcontext context;
-    CUfunction kernel;
     const char* name;
     uint64_t threads;
 };

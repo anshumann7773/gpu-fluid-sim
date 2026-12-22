@@ -3,7 +3,13 @@
 NVIDIA's names say where and how something is counted: unit__what.how. A "sector" is
 32 bytes, the smallest piece the caches and the memory move. An "sm" is one processor
 of the GPU, and an "smsp" is a quarter of it, which starts at most one instruction per
-clock cycle. Reading more counters makes each measured kernel run more often.
+clock cycle.
+
+Be careful with new ones: on a T4 with driver 580, asking for "sm__cycles_active.max" too
+made "useful_bytes" twice as large in every second measured launch. tools/compare_ncu.py
+finds such mistakes.
+
+Reading more counters makes each measured kernel run more often.
 """
 PEAK = ".avg.pct_of_peak_sustained_elapsed"         # percent of the fastest possible
 PIPE = ".avg.pct_of_peak_sustained_active"
@@ -28,7 +34,9 @@ METRICS = {
     "l1_sectors": "l1tex__t_sectors.sum",
     "l1_hits": "l1tex__t_sectors_lookup_hit.sum",
     "useful_bytes": "smsp__sass_average_data_bytes_per_sector_mem_global.pct",
-    "global_sectors": "smsp__sass_sectors_mem_global.sum",
+    # Traffic to the threads' stacks, which are in slow memory
+    "stack_loads": "l1tex__t_sectors_pipe_lsu_mem_local_op_ld.sum",
+    "stack_stores": "l1tex__t_sectors_pipe_lsu_mem_local_op_st.sum",
     # Calculating, by the unit that does it
     "processor_busy": "sm__throughput" + PEAK,
     "fma_busy": "sm__inst_executed_pipe_fma" + PIPE,                    # float add and multiply
@@ -38,7 +46,6 @@ METRICS = {
     # Threads. A warp is 32 threads that run together.
     "cycles_elapsed": "sm__cycles_elapsed.avg",
     "cycles_active": "sm__cycles_active.avg",
-    "cycles_active_most": "sm__cycles_active.max",
     "warps": "smsp__warps_active.avg.per_cycle_active",
     "warps_ready": "smsp__warps_eligible.avg.per_cycle_active",
     "issuing": "smsp__issue_active.avg.per_cycle_active",

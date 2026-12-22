@@ -1,6 +1,6 @@
 pip install -q --no-deps nvidia-cuda-cupti==13.0.85 2>&1 | tail -1
 P=$(cd "$(dirname "$0")"; pwd); cd $P/../cuda-profiler
-make 2>&1 | grep -iE "error|warn"
+rm -rf build; make 2>&1 | grep -iE "error|warn"
 date +%T
 timeout 900 python -m profiler run --out /content/p/slow -- build/slow 2>&1
 date +%T

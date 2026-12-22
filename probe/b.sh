@@ -20,7 +20,7 @@ export NVCC=/content/nvcc-lines
 sed 's/args.target)/args.target, c.Options(one_launch=False))/; s/^from models.llm/import compiler as c\nfrom models.llm/' generate.py > generate_separate.py
 grep -c "one_launch=False" generate_separate.py
 prof compiler python generate_separate.py "What is gravity?" --target cuda --tokens 60
-prof compiler_one python generate.py "What is gravity?" --target cuda --tokens 60
+date; prof compiler_one python generate.py "What is gravity?" --target cuda --tokens 60
 date +%T
 cd /content/p; cp --parents fluid_*/report.html llm_*/report.html compiler/report.html /tmp/ 2>/dev/null; du -sh *
 bash $P/pack.sh */report.html

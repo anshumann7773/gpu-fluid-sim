@@ -38,10 +38,10 @@ def as_text(recording):
     line = timeline(recording)
     out = [f"{recording.gpu.get('name', 'GPU')}: {duration(line.total)}, busy {percent(line.busy / line.total)} "
            f"of the time, {line.launches:,} kernel launches", ""]
-    width = max(len(kernel.name) for kernel in recording.kernels[:20])
+    width = max(len(kernel.label) for kernel in recording.kernels[:20])
     for kernel in recording.kernels[:20]:
         reason = explain(kernel, recording)[0]
-        out.append(f"{percent(kernel.nanoseconds / line.kernels):>4} {kernel.name:<{width}} "
+        out.append(f"{percent(kernel.nanoseconds / line.kernels):>4} {kernel.label:<{width}} "
                    f"{len(kernel.launches):>6,} x {duration(kernel.nanoseconds / len(kernel.launches)):<8} {reason.title}")
     if len(recording.kernels) > 20:
         out.append(f"     and {len(recording.kernels) - 20} more")
@@ -51,7 +51,7 @@ def as_text(recording):
     if fixes:
         out += ["", "Fix first (about how much of the whole run this costs):"]
         for share, kernel, reason in fixes[:5]:
-            out.append(f"{percent(share):>4} {kernel.name + ': ' if kernel else ''}{reason.title}")
+            out.append(f"{percent(share):>4} {kernel.label + ': ' if kernel else ''}{reason.title}")
             out += [f"     {text}" for text in (reason.evidence, reason.advice) if text]
     return "\n".join(out)
 
@@ -96,9 +96,8 @@ def columns(recording, colors, line):
 
 def draw_timeline(recording, line):
     named = recording.kernels[:NAMED]
-    colors = {id(kernel): f"{kernel.name} ({kernel.size})" for kernel in named}
-    order = [colors[id(kernel)] for kernel in named]
-    labels = {colors[id(kernel)]: kernel.name for kernel in named}
+    colors = {id(kernel): kernel.label for kernel in named}
+    order = list(colors.values())
     if len(recording.kernels) > NAMED:
         order.append("other kernels")
     if recording.copies:
@@ -110,7 +109,7 @@ def draw_timeline(recording, line):
     for number, parts in enumerate(columns(recording, colors, line)):
         y, total = height, sum(parts.values())
         text = f"{duration(number * line.total / COLUMNS)}: " + ", ".join(
-            f"{labels.get(name, name)} {percent(parts[name])}" for name in order if parts.get(name, 0) > 0.005)
+            f"{name} {percent(parts[name])}" for name in order if parts.get(name, 0) > 0.005)
         shapes = ""
         for name in order:
             # Several streams can add up to more than all of the time.
@@ -120,7 +119,7 @@ def draw_timeline(recording, line):
                 shapes += f'<rect class="{slots[name]}" x="{number * step:.2f}" y="{y:.2f}" width="{step - 0.8:.2f}" height="{size:.2f}"/>'
         bars.append(f'<g><title>{escape(text if total > 0.005 else text + "nothing")}</title>'
                     f'<rect class="hit" x="{number * step:.2f}" y="0" width="{step:.2f}" height="{height}"/>{shapes}</g>')
-    legend = "".join(f'<span><i class="{slots[name]}"></i>{escape(labels.get(name, name))}</span>' for name in order)
+    legend = "".join(f'<span><i class="{slots[name]}"></i>{escape(name)}</span>' for name in order)
     return (f'<div class="legend">{legend}<span><i class="none"></i>nothing</span></div>'
             f'<svg viewBox="0 0 1000 {height}" preserveAspectRatio="none" role="img" '
             f'aria-label="What the GPU did over time">{"".join(bars)}</svg>'
@@ -160,7 +159,7 @@ def draw_kernel(kernel, recording, line):
     launch = kernel.launches[0]
     size = "{:,} x {:,} x {:,} blocks of {:,} x {:,} x {:,} threads".format(*launch["grid"], *launch["block"])
     return f"""<details><summary>
-<span class="name">{escape(kernel.name)}</span>
+<span class="name">{escape(kernel.label)}</span>
 <span class="share"><b><i style="width:{100 * share:.1f}%"></i></b>{percent(share)}</span>
 <span class="number">{duration(kernel.nanoseconds)}</span>
 <span class="number">{len(kernel.launches):,}</span>
@@ -210,7 +209,7 @@ table{border-collapse:collapse;font-size:13px;width:100%}th{text-align:left;colo
 def as_page(recording, title):
     line = timeline(recording)
     fixes = "".join(
-        f"<li><b>{percent(share)}</b><div><strong>{escape(kernel.name) + ': ' if kernel else ''}{escape(reason.title)}</strong>"
+        f"<li><b>{percent(share)}</b><div><strong>{escape(kernel.label) + ': ' if kernel else ''}{escape(reason.title)}</strong>"
         f"<p>{escape(reason.evidence)} {escape(reason.advice)}</p></div></li>"
         for share, kernel, reason in to_fix(recording, line)[:6])
     tiles = [(duration(line.total), "from first to last GPU work"), (percent(line.busy / line.total), "of it the GPU was busy"),

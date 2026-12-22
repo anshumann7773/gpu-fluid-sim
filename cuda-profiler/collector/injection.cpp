@@ -24,10 +24,10 @@ Launch read_launch(CUpti_CallbackId id, const CUpti_CallbackData& call) {
     // cuLaunchKernel has a newer form that takes most parameters in a struct.
     if (id == CUPTI_DRIVER_TRACE_CBID_cuLaunchKernel || id == CUPTI_DRIVER_TRACE_CBID_cuLaunchKernel_ptsz) {
         const auto& p = *static_cast<const cuLaunchKernel_params*>(call.functionParams);
-        return {call.context, p.f, call.symbolName, threads(p)};
+        return {call.context, call.symbolName, threads(p)};
     }
     const auto& p = *static_cast<const cuLaunchKernelEx_params*>(call.functionParams);
-    return {call.context, p.f, call.symbolName, threads(*p.config)};
+    return {call.context, call.symbolName, threads(*p.config)};
 }
 
 void CUPTIAPI on_event(void*, CUpti_CallbackDomain domain, CUpti_CallbackId id, const void* data) {

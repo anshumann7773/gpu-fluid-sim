@@ -11,6 +11,7 @@ from .metrics import METRICS
 from .timeline import OWN_CODE
 
 WARP = 32                    # threads that run together
+START_CYCLES = 1400          # a T4 needs these before the first thread runs
 ATOMICS_PER_CYCLE = 0.3      # a part of the L2 cache can do about one
 
 
@@ -31,7 +32,6 @@ class Facts:
     launch_cost: float       # nanoseconds the CPU needs to start one kernel
     blocks: float
     processors: int
-    stack_bytes: int         # that each thread keeps in slow memory
 
     def __getattr__(self, name):
         if name in METRICS:
@@ -84,13 +84,13 @@ def too_short(f):
 
 
 def idle_processors(f):
-    if not f.cycles_active_most:
-        return None
-    share = f.cycles_active / f.cycles_active_most
+    busiest = f.cycles_elapsed - START_CYCLES        # one processor works until the end
+    share = f.cycles_active / busiest if busiest > 0 else 1
     if share > 0.7:
         return None
-    evidence = (f"On average, a processor worked for {percent(share)} of the time that the busiest one "
-                f"needed. The launch has {f.blocks:,.0f} blocks for {f.processors} processors.")
+    blocks = "1 block" if f.blocks == 1 else f"{f.blocks:,.0f} blocks"
+    evidence = (f"On average, a processor worked for {percent(share)} of the kernel's time. "
+                f"The launch has {blocks} for {f.processors} processors.")
     if f.blocks < 2 * f.processors:
         return Reason("Too few blocks: most of the GPU has nothing to do", evidence,
                       "Split the work into more, smaller blocks.", 1 - share)
@@ -99,10 +99,7 @@ def idle_processors(f):
 
 
 def stack(f):
-    # The first cache sees the traffic to ordinary memory and to the stacks.
-    if not f.stack_bytes:
-        return None
-    share = 1 - f.global_sectors / f.l1_sectors if f.l1_sectors else 0
+    share = (f.stack_loads + f.stack_stores) / f.l1_sectors if f.l1_sectors else 0
     if share > 0.3 and memory_share(f) > 0.3:
         return Reason(
             "Out of registers: threads keep their variables in slow memory",
@@ -144,19 +141,20 @@ def barriers(f):
 
 def small_loads(f):
     useful, repeated = f.useful_bytes / 100, f.l1_hits / f.l1_sectors if f.l1_sectors else 0
-    if useful < 0.6 and repeated > 0.5 and (f.l1_busy > 40 or memory_share(f) > 0.3):
+    if 0 < useful < 0.6 and repeated > 0.5 and (f.l1_busy > 40 or memory_share(f) > 0.3):
         return Reason(
             "Many small loads: the same data is fetched again and again",
             f"A load uses {percent(useful)} of the bytes it touches, and {percent(repeated)} of the requests "
             "find their data already in the first cache.",
-            "Load several neighbouring numbers with one instruction, for example as int or float4.")
+            "Load neighbouring numbers with one instruction, for example as int or float4, or let "
+            "neighbouring threads read neighbouring addresses.")
 
 
 def scattered(f):
     # The percentage says how much of every 32-byte piece the threads asked for.
     useful = f.useful_bytes / 100
     busy = max(f.memory_busy, f.l2_busy) / 100
-    if f.global_sectors and useful < 0.6 and busy > 0.4:
+    if 0 < useful < 0.6 and busy > 0.4:
         return Reason(
             "Scattered memory access: most of what is fetched is never used",
             f"Threads use {percent(useful)} of the bytes that they make the memory move.",
@@ -245,18 +243,17 @@ def lines(kernel):
 
 
 def launch_cost(recording):
-    """What a launch costs the CPU in this program. The median, because the first
-    launches of a kernel also load it."""
+    """What a launch costs the CPU in this program. The first launches also load the
+    kernels, and later ones may wait until the GPU has caught up. So this takes a fast one."""
     times = sorted(call["end"] - call["start"] for call in recording.calls
                    if call["name"].startswith("cudaLaunchKernel"))
-    return times[len(times) // 2] if times else 0
+    return times[len(times) // 10] if times else 0
 
 
 def facts(kernel, recording):
     blocks = [launch["grid"][0] * launch["grid"][1] * launch["grid"][2] for launch in kernel.launches]
     return Facts(average(kernel), waiting(kernel), kernel.nanoseconds / len(kernel.launches),
-                 launch_cost(recording), sum(blocks) / len(blocks), recording.gpu.get("processors", 1),
-                 max((counters["stack_bytes"] for counters in kernel.counters), default=0))
+                 launch_cost(recording), sum(blocks) / len(blocks), recording.gpu.get("processors", 1))
 
 
 def explain(kernel, recording):
