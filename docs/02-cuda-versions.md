@@ -104,6 +104,24 @@ What this tells us, on the largest grid:
 
 **Why is the small grid faster than the "limit"?** At 400 × 100 both arrays together take 2.9 MB. The T4 has a 4 MB L2 cache, so most reads probably never reach device memory. The limit only applies to grids larger than the cache.
 
+### The same benchmark, a second time
+
+We ran the whole benchmark again on a new Colab T4, with the same kernels. On the 4096 × 1024 grid, in MLUPS:
+
+| Version | First run | Second run |
+|---|---|---|
+| Naive | 1,548 | 1,551 |
+| Fused, AoS | 1,959 | 1,737 |
+| Fused, SoA | 3,096 | 3,132 |
+| Two-step | 4,843 | 3,854 |
+| One-step limit | 3,359 | 3,383 |
+
+Naive and fused barely change, but two-step loses 20%. It is still 14% above the limit.
+
+To find out why, we watched the GPU's clock with `nvidia-smi`. In every sample under load, the T4 drew 66 to 68 W, close to its 70 W limit, and reported that it was lowering its clock for that reason. As it warmed up from 63 to 71 °C, the clock during the two-step runs fell from about 1,000 MHz to 450 MHz, and the speed from 4,834 to 4,646 MLUPS in two short runs. The fused version did not get slower.
+
+The likely explanation: fused waits for memory, and the memory clock stayed at 5,000 MHz, so a slower processor hardly matters. Two-step moves less data and calculates more, so it needs the processor. **Removing one bottleneck exposes the next one.** We did not record the clock during the slow benchmark itself, so this is a well-supported explanation, not a proof.
+
 ## How we know the code is correct
 
 - `tests/check_physics.py` compares the reference solver with an exact solution and checks the rhythm of the vortices.
@@ -122,3 +140,4 @@ What this tells us, on the largest grid:
 8. Would three or four steps per trip be even better? (Think about the size of the border and of shared memory.)
 9. Why do we time with CUDA events and not simply with a CPU clock around the loop?
 10. On the 400 × 100 grid the fused version is faster than the memory limit. How can that be?
+11. Why does a warm GPU slow down the two-step version but not the fused one?

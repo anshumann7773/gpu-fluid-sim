@@ -76,6 +76,8 @@ This is the most useful result of the whole stage. A network is good at cases li
 
 **Speed on 4 CPU threads:** the solver needs 665 ms per flow. The network needs 8 ms, plus 31 ms to compute the distance image. So the real speed-up is 17×, not the 81× we would get by leaving out the preparation. That step is a simple NumPy loop and could be made much faster.
 
+**Speed on a Tesla T4:** the network needs 0.9 ms per flow in batches of 64, or 4 ms for a single flow. Preparing the input still runs on the CPU and takes 52 ms there. Our CUDA solver, at its best measured speed, would need about 115 ms per flow. So the honest speed-up is about 2×, not the 126× of the network alone. To gain more, the distance image would have to be computed on the GPU.
+
 **Cost:** about 18 minutes for the training and validation simulations and 21 minutes of training.
 
 ## Check yourself
