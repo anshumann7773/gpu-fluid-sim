@@ -2,6 +2,7 @@
 
 [![checks](https://github.com/anshumann7773/gpu-fluid-sim/actions/workflows/checks.yml/badge.svg)](https://github.com/anshumann7773/gpu-fluid-sim/actions/workflows/checks.yml)
 [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/anshumann7773/gpu-fluid-sim/blob/main/notebooks/colab.ipynb)
+[![Live demo](https://img.shields.io/badge/live_demo-draw_in_the_flow-0b6b57)](https://anshumann7773.github.io/gpu-fluid-sim/)
 
 A 2D fluid solver (Lattice Boltzmann method) written from scratch in **CUDA**, optimised past the memory limit of the GPU, and a **neural network** that learned to predict its results.
 
@@ -13,7 +14,7 @@ A 2D fluid solver (Lattice Boltzmann method) written from scratch in **CUDA**, o
 
 - **Up to 4,843 million cell updates per second** on a Tesla T4, 3.1× the first CUDA version. A second run on another Colab T4 session gave 3,854 (2.5×), most likely because the GPU lowers its clock when it gets warm.
 - **14% to 44% above the limit** that the T4's measured memory speed sets for ordinary one-step solvers, by computing two time steps per trip to GPU memory.
-- **Every version is checked** against a reference solver, which itself is checked against an exact solution.
+- **Checked against published values:** the drag of a cylinder is within about 4%, its vortex rhythm within about 2%. All versions agree with each other to 0.012%.
 
 ![Speed of each version](results/benchmark.png)
 
@@ -32,28 +33,32 @@ The CPU has only 2 threads, so the 44× between the C++ solver and the GPU says 
 
 ## The neural surrogate
 
-The solver needs 40,000 time steps to find the average flow around one obstacle. A small U-Net (920,000 weights) learns from 1,400 finished simulations and predicts that average flow in a single pass.
+The solver needs 40,000 time steps to find the average flow around one obstacle. A small U-Net (920,000 weights) learns from 2,800 finished simulations and predicts that average flow in a single pass.
 
 ![Simulation and surrogate side by side](results/surrogate.png)
 
 *Typical and bad cases (median and 90th percentile of the error), not the best ones.*
 
-| Median error of the velocity disturbance | Surrogate | Most similar training flow |
+| Median error of the velocity disturbance, 200 new flows each | Surrogate | Most similar training flow |
 |---|---|---|
-| Ellipses and rectangles, not in the training data | **6.7%** | 33.6% |
-| Triangles, a shape it never saw | **43%** | 64% |
+| Ellipses and rectangles | **4.9%** | 34% |
+| Irregular polygons with 4 to 7 corners | **6.2%** | 47% |
+| Triangles, **never trained on** | **12%** | 60% |
 
-**It does not generalise to triangles.** In the last row the wake bends upwards, but the network draws it almost straight. My best guess, not tested yet: ellipses and rectangles look the same after a 180° turn, so their tilt alone tells which way the wake bends. For triangles that rule does not work. More kinds of shapes in the training data would be the first thing to try.
+**What the first version got wrong.** It was trained only on ellipses and rectangles, and its error on triangles was 43%: it drew the wake almost straight where it really bends to one side. Adding irregular polygons to the training data brought that down to 12%, still without showing it a single triangle. [The full story](docs/03-neural-surrogate.md#the-triangle-problem).
 
 | Time per flow, same 4 CPU threads | |
 |---|---|
-| C++ solver | 665 ms |
-| Surrogate, including input preparation | 39 ms (17× faster) |
-| Surrogate, network only | 8 ms |
+| C++ solver | 671 ms |
+| Surrogate, from obstacle to finished flow | 9 ms (about 75× faster) |
 
-**On a Tesla T4** the network needs only 0.9 ms per flow (64 at a time), but preparing the input on the CPU takes 52 ms. Our own CUDA solver is the fair opponent there. At its best measured speed it would need about 115 ms, so the surrogate is about 2× faster, and nearly all of its time is the input preparation. The median error on 16 new flows was 5.3%.
+The speed on a T4 is being measured again, because preparing the input now also runs on the GPU.
 
-Creating the training simulations and training took about 40 minutes on the 4-thread CPU, so the surrogate pays off there after roughly 4,000 predictions. Raw numbers: [errors](results/surrogate_error.json), [CPU speed](results/surrogate_speed_cpu.json), [T4 speed](results/surrogate_speed_cuda.json).
+Creating the simulations and training took about 77 minutes on the 4-thread CPU, so the surrogate pays off there after roughly 7,000 predictions. Raw numbers: [errors](results/surrogate_error.json), [CPU speed](results/surrogate_speed_cpu.json).
+
+## Try it in the browser
+
+**[Draw in the flow](https://anshumann7773.github.io/gpu-fluid-sim/)**: draw an obstacle and watch the vortices form behind it. The same method runs live on your own graphics card, written as WebGL shaders ([docs/index.html](docs/index.html), one file, no libraries).
 
 ## How it works
 
@@ -62,6 +67,7 @@ Each explanation is written in simple words and ends with questions to test your
 1. [The Lattice Boltzmann method](docs/01-how-lbm-works.md): how packets of particles on a grid become a fluid
 2. [The CUDA versions](docs/02-cuda-versions.md): why memory is the bottleneck, and how each version moves less data
 3. [The neural surrogate](docs/03-neural-surrogate.md): what it learns, how we measure it honestly, and where it fails
+4. [Is it right?](docs/04-is-it-right.md): an exact solution, published drag values, and agreement between all versions
 
 ## Run it
 
@@ -79,8 +85,8 @@ The surrogate also needs PyTorch (`pip install torch`). The trained weights are 
 
 ```bash
 make build/make_dataset && python surrogate/evaluate.py --quick     # try it on new obstacles
-make data                                                           # all 2,000 simulations, about 20 minutes
-python surrogate/train.py --minutes 21 && python surrogate/evaluate.py
+make data                                                           # all 3,800 simulations, about 42 minutes
+python surrogate/train.py --minutes 42 && python surrogate/evaluate.py
 ```
 
 ## How it is tested
@@ -88,13 +94,12 @@ python surrogate/train.py --minutes 21 && python surrogate/evaluate.py
 | Check | What it proves | Result |
 |---|---|---|
 | Decaying shear wave | the solver has the right viscosity (exact solution known) | 0.10% error |
-| Vortex rhythm behind the cylinder | the wake settles into a steady rhythm at a plausible frequency | Strouhal number 0.195, steady to 0.01% |
+| Drag, lift and vortex rhythm of a cylinder | the walls and the wake are right ([details](docs/04-is-it-right.md#2-a-cylinder-compared-with-published-values)) | drag 1.381, published 1.33 to 1.35 |
 | All versions against NumPy in double precision | the optimisations did not change the physics | largest velocity difference 0.012% |
 | Kernels on the CPU, threads in both orders | no wrong index and no order-dependent result | identical |
+| Browser demo against NumPy | the shaders compute the same flow | largest velocity difference 0.0007% |
 
-A lone cylinder at this Reynolds number has a Strouhal number of about 0.165. Ours is higher because the channel is only 5 diameters tall and wraps around, which squeezes the flow.
-
-The last check runs the real `.cu` files without a GPU, using a small stand-in for the CUDA runtime ([tests/fake_cuda](tests/fake_cuda/cuda_runtime.h)). It runs on every push.
+The kernel check runs the real `.cu` files without a GPU, using a small stand-in for the CUDA runtime ([tests/fake_cuda](tests/fake_cuda/cuda_runtime.h)). It runs on every push.
 
 ## Project layout
 
@@ -106,6 +111,8 @@ src/lbm_cuda_naive.cu      stage 2: one kernel per step
 src/lbm_cuda_fused.cu      stage 3: one kernel in total
 src/lbm_cuda_twostep.cu    stage 3: two time steps per launch
 src/bandwidth.cu           measures the GPU's memory speed
+src/drag.cpp               drag and lift, compared with published values
+docs/index.html            live demo in the browser
 surrogate/                 training data, network, training, evaluation, weights
 benchmark.py               checks and times every version
 tests/  docs/  notebooks/  tools/  results/

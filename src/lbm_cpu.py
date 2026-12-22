@@ -81,7 +81,7 @@ def step(f, omega, solid=None, u_in=None):
     post = f + dtype(omega) * (feq - f)
     # d) bounce-back: inside the cylinder, packets turn around
     if solid is not None:
-        post[:, solid] = f[OPP][:, solid]
+        post[:, solid] = f[:, solid][OPP]
     # e) inlet: fresh fluid at u_in. outlet: copy the neighbouring column
     if u_in is not None:
         one = np.ones(1, dtype=dtype)
