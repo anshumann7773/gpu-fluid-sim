@@ -1,4 +1,6 @@
 """Reads the recorded files and sorts them by kernel."""
+import csv
+import gzip
 import json
 import re
 from collections import defaultdict
@@ -32,6 +34,7 @@ class Recording:
     calls: list              # CUDA functions the CPU called
     clocks: list
     missing: list            # metrics this GPU does not have
+    sources: dict            # file -> its lines
 
     @property
     def work(self):
@@ -61,10 +64,33 @@ def short_name(name):
 
 def read(folder, mode):
     # A program may start others. The one that used the GPU most wrote the largest file.
-    files = sorted(Path(folder).glob(f"{mode}.*jsonl"), key=lambda path: path.stat().st_size)
+    files = sorted(Path(folder).glob(f"{mode}.*jsonl*"), key=lambda path: path.stat().st_size)
     if not files:
         return []
-    return [json.loads(line) for line in files[-1].read_text().splitlines()]
+    open_file = gzip.open if files[-1].suffix == ".gz" else open
+    with open_file(files[-1], "rt") as file:
+        return [json.loads(line) for line in file]
+
+
+# Bits that nvidia-smi sets while the GPU is slowed down, and which limit it has reached.
+CAUSES = {0x04: "power", 0x08: "hardware", 0x20: "temperature", 0x40: "temperature", 0x80: "power"}
+
+
+def read_clock(folder):
+    path = Path(folder) / "clock.csv"
+    if not path.exists():
+        return []
+    clocks = []
+    for row in csv.reader(path.read_text().splitlines()):
+        try:
+            mhz, most, watts, bits = float(row[0]), float(row[1]), float(row[2]), int(row[3], 16)
+        except (ValueError, IndexError):
+            continue                        # the last line can be cut off
+        if bits & 1:
+            continue                        # the GPU had nothing to do
+        clocks.append({"mhz": mhz, "most": most, "watts": watts,
+                       "cause": next((cause for bit, cause in CAUSES.items() if bits & bit), None)})
+    return clocks
 
 
 def load(folder):
@@ -95,8 +121,9 @@ def load(folder):
     for kernel in kernels.values():
         kernel.samples = samples[kernel.name]
 
+    sources = Path(folder) / "sources.json"
     return Recording(
         gpu=trace["gpu"][0] if trace["gpu"] else {},
         kernels=sorted(kernels.values(), key=lambda kernel: -kernel.nanoseconds),
-        copies=trace["copy"] + trace["memset"], calls=trace["call"], clocks=trace["clock"],
-        missing=missing)
+        copies=trace["copy"] + trace["memset"], calls=trace["call"], clocks=read_clock(folder),
+        missing=missing, sources=json.loads(sources.read_text()) if sources.exists() else {})

@@ -127,14 +127,27 @@ private:
         data_.totalNumPcs = 0;
     }
 
+    // Adds up the instructions of each source line. Every sample has a second version
+    // that counts only cycles in which no warp at all could start an instruction.
     void write() {
+        std::map<std::tuple<std::string, std::string, uint32_t, uint32_t>, uint64_t> lines;
         for (const auto& [place, totals] : totals_) {
             const auto& [crc, name, offset] = place;
             const auto [file, number] = source_line(crc, name, offset);
-            for (const auto& [reason, samples] : totals)
-                Line(file_, "samples").add("name", readable(name.c_str())).add("instruction", offset)
-                    .add("file", file).add("line", number)
-                    .add("reason", reasons_[reason]).add("samples", samples);
+            for (const auto& [reason, samples] : totals) lines[{name, file, number, reason}] += samples;
+        }
+        const std::string start = "smsp__pcsamp_warps_issue_stalled_", idle = "_not_issued";
+        for (const auto& [key, samples] : lines) {
+            const auto& [name, file, number, index] = key;
+            std::string reason = reasons_[index];
+            if (reason.rfind(start, 0) != 0) continue;
+            reason.erase(0, start.size());
+            const bool stuck = reason.size() > idle.size()
+                               && reason.compare(reason.size() - idle.size(), idle.size(), idle) == 0;
+            if (stuck) reason.resize(reason.size() - idle.size());
+            Line(file_, "samples").add("name", readable(name.c_str())).add("file", file)
+                .add("line", number).add("reason", reason).add("stuck", int(stuck))
+                .add("samples", samples);
         }
         Line(file_, "sampling").add("dropped", dropped_);
     }

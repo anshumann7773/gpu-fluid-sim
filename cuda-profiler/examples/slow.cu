@@ -1,27 +1,7 @@
 // Kernels that are each slow for one known reason, to test the profiler: it has to
 // name the right reason without being told. `build/slow` runs all of them, and
-// `build/slow scattered_reads` only one.
-#include <cuda_runtime.h>
-
-#include <cstdio>
-#include <cstdlib>
-#include <cstring>
-#include <vector>
-
-#define CHECK(call)                                                             \
-    do {                                                                        \
-        const cudaError_t err = (call);                                         \
-        if (err != cudaSuccess) {                                               \
-            std::fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__,             \
-                         cudaGetErrorString(err));                              \
-            std::exit(1);                                                       \
-        }                                                                       \
-    } while (0)
-
-constexpr int N = 1 << 25;           // numbers in each array: 128 MB
-constexpr int BLOCK = 256;           // threads per block
-
-__device__ int thread_number() { return blockIdx.x * blockDim.x + threadIdx.x; }
+// `build/slow scattered_reads` only one. fixed.cu follows the profiler's advice.
+#include "common.h"
 
 // Moves 12 bytes per thread and computes almost nothing.
 __global__ void memory_speed(float* a, const float* b, const float* c) {
@@ -107,48 +87,36 @@ __global__ void big_local_array(float* a, int rounds) {
     float table[512];
     const int i = thread_number();
     for (int k = 0; k < 512; ++k) table[k] = i + k;
-    for (int k = 0; k < rounds; ++k) table[(i + k * 7) & 511] += table[(k * 13) & 511];
-    a[i] = table[i & 511];
+    float sum = 0;
+    for (int k = 0; k < rounds; ++k) sum += table[(i + k * 7) & 511];
+    a[i] = sum;
 }
 
 // Does almost nothing. Starting it takes longer than running it.
 __global__ void tiny(float* a) { a[thread_number()] += 1.f; }
 
 int main(int argc, char** argv) {
-    const auto chosen = [&](const char* name) {
-        for (int i = 1; i < argc; ++i)
-            if (!std::strcmp(argv[i], name)) return true;
-        return argc == 1;
-    };
-    float *a, *b, *c;
-    CHECK(cudaMalloc(&a, N * sizeof(float)));
-    CHECK(cudaMalloc(&b, N * sizeof(float)));
-    CHECK(cudaMalloc(&c, N * sizeof(float)));
-    CHECK(cudaMemset(b, 0, N * sizeof(float)));
-    CHECK(cudaMemset(c, 0, N * sizeof(float)));
+    Example run(argc, argv);
+    float *a = run.a, *b = run.b;
     int* ints = reinterpret_cast<int*>(b);
     int* result = reinterpret_cast<int*>(a);
 
-    for (int repeat = 0; repeat < 8; ++repeat) {
-        if (chosen("memory_speed")) memory_speed<<<N / BLOCK, BLOCK>>>(a, b, c);
-        if (chosen("scattered_reads")) scattered_reads<<<N / BLOCK, BLOCK>>>(a, b);
-        if (chosen("arithmetic")) arithmetic<<<N / BLOCK, BLOCK>>>(a, 256);
-        if (chosen("double_precision")) double_precision<<<N / BLOCK / 32, BLOCK>>>(a, 256);
-        if (chosen("different_paths")) different_paths<<<N / BLOCK, BLOCK>>>(a, 512);
-        if (chosen("uneven_blocks")) uneven_blocks<<<1024, BLOCK>>>(a, 1 << 20);
-        if (chosen("one_counter")) one_counter<<<N / BLOCK / 8, BLOCK>>>(result, ints);
-        if (chosen("many_barriers")) many_barriers<<<4096, BLOCK>>>(a, 1000);
-        if (chosen("big_local_array")) big_local_array<<<4096, BLOCK>>>(a, 512);
+    for (int repeat = 0; repeat < REPEATS; ++repeat) {
+        if (run.chosen("memory_speed")) memory_speed<<<N / BLOCK, BLOCK>>>(a, b, run.c);
+        if (run.chosen("scattered_reads")) scattered_reads<<<N / BLOCK, BLOCK>>>(a, b);
+        if (run.chosen("arithmetic")) arithmetic<<<N / BLOCK, BLOCK>>>(a, 256);
+        if (run.chosen("double_precision")) double_precision<<<N / BLOCK / 32, BLOCK>>>(a, 256);
+        if (run.chosen("different_paths")) different_paths<<<N / BLOCK, BLOCK>>>(a, 512);
+        if (run.chosen("uneven_blocks")) uneven_blocks<<<1024, BLOCK>>>(a, 1 << 20);
+        if (run.chosen("one_counter")) one_counter<<<N / BLOCK / 8, BLOCK>>>(result, ints);
+        if (run.chosen("many_barriers")) many_barriers<<<4096, BLOCK>>>(a, 1000);
+        if (run.chosen("big_local_array")) big_local_array<<<1024, BLOCK>>>(a, 64);
     }
-    CHECK(cudaDeviceSynchronize());
-
-    if (chosen("few_threads")) {
-        std::vector<int> next(N);
-        for (int i = 0; i < N; ++i) next[i] = int((i * 1103515245ll + 12345) % N);
-        CHECK(cudaMemcpy(b, next.data(), N * sizeof(int), cudaMemcpyHostToDevice));
-        for (int repeat = 0; repeat < 8; ++repeat) few_threads<<<4, 32>>>(result, ints, 20000);
+    if (run.chosen("few_threads")) {
+        const int* next = run.chain();
+        for (int repeat = 0; repeat < REPEATS; ++repeat) few_threads<<<4, 32>>>(result, next, 20000);
     }
-    if (chosen("tiny")) {
+    if (run.chosen("tiny")) {
         std::vector<float> back(BLOCK);
         for (int repeat = 0; repeat < 500; ++repeat) {
             tiny<<<1, BLOCK>>>(a);
@@ -156,6 +124,4 @@ int main(int argc, char** argv) {
             CHECK(cudaMemcpy(back.data(), a, sizeof(float), cudaMemcpyDeviceToHost));
         }
     }
-    CHECK(cudaDeviceSynchronize());
-    CHECK(cudaGetLastError());
 }

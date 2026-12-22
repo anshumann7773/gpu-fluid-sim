@@ -23,7 +23,7 @@ build/libcollector.so: $(wildcard collector/*.cpp) collector/collector.h
 	@mkdir -p build
 	$(CXX) $(CXXFLAGS) $(wildcard collector/*.cpp) $(LDFLAGS) -o $@
 
-build/%: examples/%.cu
+build/%: examples/%.cu examples/common.h
 	@mkdir -p build
 	$(NVCC) $(NVFLAGS) $< -o $@
 

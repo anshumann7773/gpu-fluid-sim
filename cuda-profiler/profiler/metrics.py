@@ -18,14 +18,17 @@ METRICS = {
     "l2_busy": "lts__throughput" + PEAK,
     "l2_sectors": "lts__t_sectors.sum",
     "l2_hits": "lts__t_sectors_lookup_hit.sum",
-    "l2_atomics": "lts__t_sectors_op_atom.sum",
-    "l2_reductions": "lts__t_sectors_op_red.sum",
+    # Atomic operations, with ("atom") and without ("red") giving back the old value.
+    # The L2 cache has many parts, and one address always belongs to the same part.
+    "atomics_returning": "lts__t_sectors_op_atom.sum",
+    "atomics": "lts__t_sectors_op_red.sum",
+    "atomics_returning_most": "lts__t_sectors_op_atom.max",
+    "atomics_most": "lts__t_sectors_op_red.max",
     "l1_busy": "l1tex__throughput" + PEAK,
     "l1_sectors": "l1tex__t_sectors.sum",
     "l1_hits": "l1tex__t_sectors_lookup_hit.sum",
     "useful_bytes": "smsp__sass_average_data_bytes_per_sector_mem_global.pct",
     "global_sectors": "smsp__sass_sectors_mem_global.sum",
-    "stack_sectors": "smsp__sass_sectors_mem_local.sum",
     # Calculating, by the unit that does it
     "processor_busy": "sm__throughput" + PEAK,
     "fma_busy": "sm__inst_executed_pipe_fma" + PIPE,                    # float add and multiply
