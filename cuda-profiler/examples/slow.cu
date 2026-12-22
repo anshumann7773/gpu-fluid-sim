@@ -82,6 +82,14 @@ __global__ void many_barriers(float* a, int rounds) {
     a[thread_number()] = x[threadIdx.x];
 }
 
+// Adds up the 64 bytes of each thread, and loads every byte on its own.
+__global__ void small_loads(float* a, const signed char* bytes) {
+    const int i = thread_number();
+    int sum = 0;
+    for (int k = 0; k < 64; ++k) sum += bytes[(i + (k / 4) * BLOCK) % N * 4ll + k % 4];
+    a[i] = sum;
+}
+
 // The array is too big for registers, so it ends up in slow memory.
 __global__ void big_local_array(float* a, int rounds) {
     float table[512];
@@ -110,6 +118,7 @@ int main(int argc, char** argv) {
         if (run.chosen("uneven_blocks")) uneven_blocks<<<1024, BLOCK>>>(a, 1 << 20);
         if (run.chosen("one_counter")) one_counter<<<N / BLOCK / 8, BLOCK>>>(result, ints);
         if (run.chosen("many_barriers")) many_barriers<<<4096, BLOCK>>>(a, 1000);
+        if (run.chosen("small_loads")) small_loads<<<N / BLOCK / 4, BLOCK>>>(a, reinterpret_cast<signed char*>(b));
         if (run.chosen("big_local_array")) big_local_array<<<1024, BLOCK>>>(a, 64);
     }
     if (run.chosen("few_threads")) {

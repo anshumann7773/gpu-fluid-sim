@@ -31,6 +31,7 @@ def test_healthy_kernel_has_no_reason():
     ("Atomic operations on one address", facts(atomics=9e5, atomics_most=8e5)),
     ("Threads of a warp do different things", facts(threads_per_instruction=8)),
     ("Threads wait for each other", facts({"barrier": 0.5, "selected": 0.5})),
+    ("Many small loads", facts(useful_bytes=25, l1_hits=8e5, l1_busy=70)),
     ("Scattered memory access", facts(useful_bytes=20, memory_busy=80)),
     ("Limited by the speed of the GPU's memory", facts(memory_busy=90)),
     ("Limited by calculating: double precision", facts(fp64_busy=90)),

@@ -67,6 +67,18 @@ __global__ void many_barriers(float* a, int rounds) {
     a[thread_number()] = mine;
 }
 
+// One load brings four bytes.
+__global__ void small_loads(float* a, const signed char* bytes) {
+    const int i = thread_number();
+    const char4* words = reinterpret_cast<const char4*>(bytes);
+    int sum = 0;
+    for (int k = 0; k < 16; ++k) {
+        const char4 four = words[(i + k * BLOCK) % N];
+        sum += four.x + four.y + four.z + four.w;
+    }
+    a[i] = sum;
+}
+
 // Calculates each number when it is needed instead of keeping a table.
 __global__ void big_local_array(float* a, int rounds) {
     const int i = thread_number();
@@ -97,6 +109,7 @@ int main(int argc, char** argv) {
         if (run.chosen("uneven_blocks")) uneven_blocks<<<1024, BLOCK>>>(a, same_share);
         if (run.chosen("one_counter")) one_counter<<<N / BLOCK / 8, BLOCK>>>(result, ints);
         if (run.chosen("many_barriers")) many_barriers<<<4096, BLOCK>>>(a, 1000);
+        if (run.chosen("small_loads")) small_loads<<<N / BLOCK / 4, BLOCK>>>(a, reinterpret_cast<signed char*>(b));
         if (run.chosen("big_local_array")) big_local_array<<<1024, BLOCK>>>(a, 64);
     }
     if (run.chosen("few_threads")) {

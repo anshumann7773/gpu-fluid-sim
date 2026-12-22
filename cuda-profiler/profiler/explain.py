@@ -140,6 +140,16 @@ def barriers(f):
             "Use fewer __syncthreads(), or give the threads of a block equal work between them.", share)
 
 
+def small_loads(f):
+    useful, repeated = f.useful_bytes / 100, f.l1_hits / f.l1_sectors if f.l1_sectors else 0
+    if useful < 0.6 and repeated > 0.5 and (f.l1_busy > 40 or memory_share(f) > 0.3):
+        return Reason(
+            "Many small loads: the same data is fetched again and again",
+            f"A load uses {percent(useful)} of the bytes it touches, and {percent(repeated)} of the requests "
+            "find their data already in the first cache.",
+            "Load several neighbouring numbers with one instruction, for example as int or float4.")
+
+
 def scattered(f):
     # The percentage says how much of every 32-byte piece the threads asked for.
     useful = f.useful_bytes / 100
@@ -197,8 +207,8 @@ def waiting_for_memory(f):
             "Keep more requests on the way at once: more threads, or independent reads in each thread.")
 
 
-RULES = (too_short, idle_processors, stack, one_atomic, different_paths, barriers, scattered,
-         memory_speed, calculating, shared_memory, waiting_for_memory)
+RULES = (too_short, idle_processors, stack, one_atomic, different_paths, barriers, small_loads,
+         scattered, memory_speed, calculating, shared_memory, waiting_for_memory)
 
 
 def average(kernel):
