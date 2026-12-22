@@ -61,14 +61,6 @@ void write(const CUpti_Activity* record) {
                 .add("memory_kbytes_per_s", d.globalMemoryBandwidth).add("l2_bytes", d.l2CacheSize);
             break;
         }
-        case CUPTI_ACTIVITY_KIND_ENVIRONMENT: {
-            const auto& e = *reinterpret_cast<const CUpti_ActivityEnvironment*>(record);
-            if (e.environmentKind == CUPTI_ACTIVITY_ENVIRONMENT_SPEED)
-                Line(output, "clock").add("time", e.timestamp).add("mhz", e.data.speed.smClock)
-                    .add("memory_mhz", e.data.speed.memoryClock)
-                    .add("slowed_by", int(e.data.speed.clocksThrottleReasons));
-            break;
-        }
         default: break;
     }
 }
@@ -94,7 +86,7 @@ public:
         TRY(cuptiActivityRegisterCallbacks(give_buffer, take_buffer));
         for (CUpti_ActivityKind kind : {CUPTI_ACTIVITY_KIND_DEVICE, CUPTI_ACTIVITY_KIND_CONCURRENT_KERNEL,
                                         CUPTI_ACTIVITY_KIND_MEMCPY, CUPTI_ACTIVITY_KIND_MEMSET,
-                                        CUPTI_ACTIVITY_KIND_RUNTIME, CUPTI_ACTIVITY_KIND_ENVIRONMENT})
+                                        CUPTI_ACTIVITY_KIND_RUNTIME})
             TRY(cuptiActivityEnable(kind));
         mark("begin");
     }

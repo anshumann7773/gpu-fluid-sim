@@ -1,44 +1,45 @@
 """The hardware counters to read, with a short name for each.
 
 NVIDIA's names say where and how something is counted: unit__what.how. A "sector" is
-32 bytes, the smallest piece the caches and the memory move. An "smsp" is a quarter of
-a processor (SM), and starts at most one instruction per clock cycle.
+32 bytes, the smallest piece the caches and the memory move. An "sm" is one processor
+of the GPU, and an "smsp" is a quarter of it, which starts at most one instruction per
+clock cycle. Reading more counters makes each measured kernel run more often.
 """
+PEAK = ".avg.pct_of_peak_sustained_elapsed"         # percent of the fastest possible
+PIPE = ".avg.pct_of_peak_sustained_active"
+
 METRICS = {
     "time": "gpu__time_duration.sum",                                   # nanoseconds
+    "clock": "smsp__cycles_elapsed.avg.per_second",
     # Memory
+    "memory_busy": "dram__throughput" + PEAK,
     "memory_read": "dram__bytes_read.sum",
     "memory_written": "dram__bytes_write.sum",
-    "memory_busy": "dram__throughput.avg.pct_of_peak_sustained_elapsed",
-    "l2_busy": "lts__throughput.avg.pct_of_peak_sustained_elapsed",
+    "l2_busy": "lts__throughput" + PEAK,
     "l2_sectors": "lts__t_sectors.sum",
     "l2_hits": "lts__t_sectors_lookup_hit.sum",
     "l2_atomics": "lts__t_sectors_op_atom.sum",
+    "l2_reductions": "lts__t_sectors_op_red.sum",
+    "l1_busy": "l1tex__throughput" + PEAK,
     "l1_sectors": "l1tex__t_sectors.sum",
     "l1_hits": "l1tex__t_sectors_lookup_hit.sum",
     "useful_bytes": "smsp__sass_average_data_bytes_per_sector_mem_global.pct",
-    "stack_sectors": "smsp__sass_sectors_mem_local.sum",
     "global_sectors": "smsp__sass_sectors_mem_global.sum",
-    # Processors
-    "processor_busy": "sm__throughput.avg.pct_of_peak_sustained_elapsed",
-    "cycles": "smsp__cycles_elapsed.avg",
-    "cycles_active": "smsp__cycles_active.avg",
-    "active_most": "sm__cycles_active.max",
-    "active_average": "sm__cycles_active.avg",
-    "issuing": "smsp__issue_active.avg",
+    "stack_sectors": "smsp__sass_sectors_mem_local.sum",
+    # Calculating, by the unit that does it
+    "processor_busy": "sm__throughput" + PEAK,
+    "fma_busy": "sm__inst_executed_pipe_fma" + PIPE,                    # float add and multiply
+    "alu_busy": "sm__inst_executed_pipe_alu" + PIPE,                    # integers and comparing
+    "fp64_busy": "sm__inst_executed_pipe_fp64" + PIPE,                  # double
+    "special_busy": "sm__inst_executed_pipe_xu" + PIPE,                 # sin, exp, conversions
+    # Threads. A warp is 32 threads that run together.
+    "cycles_elapsed": "sm__cycles_elapsed.avg",
+    "cycles_active": "sm__cycles_active.avg",
+    "cycles_active_most": "sm__cycles_active.max",
     "warps": "smsp__warps_active.avg.per_cycle_active",
     "warps_ready": "smsp__warps_eligible.avg.per_cycle_active",
-    # Instructions
+    "issuing": "smsp__issue_active.avg.per_cycle_active",
     "instructions": "smsp__inst_executed.sum",
-    "threads_per_instruction": "smsp__thread_inst_executed_per_inst_executed.ratio",
-    "threads_not_skipped": "smsp__thread_inst_executed_pred_on_per_inst_executed.ratio",
-    "fp64_instructions": "smsp__inst_executed_pipe_fp64.sum",
-    "fp32_instructions": "smsp__inst_executed_pipe_fp32.sum",
-    "add32": "smsp__sass_thread_inst_executed_op_fadd_pred_on.sum",
-    "mul32": "smsp__sass_thread_inst_executed_op_fmul_pred_on.sum",
-    "fma32": "smsp__sass_thread_inst_executed_op_ffma_pred_on.sum",
-    "add64": "smsp__sass_thread_inst_executed_op_dadd_pred_on.sum",
-    "mul64": "smsp__sass_thread_inst_executed_op_dmul_pred_on.sum",
-    "fma64": "smsp__sass_thread_inst_executed_op_dfma_pred_on.sum",
+    "threads_per_instruction": "smsp__thread_inst_executed_pred_on_per_inst_executed.ratio",
 }
 WANTED = list(METRICS.values())

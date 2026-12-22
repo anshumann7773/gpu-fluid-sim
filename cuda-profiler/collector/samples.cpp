@@ -122,7 +122,6 @@ private:
             auto& totals = totals_[{place.cubinCrc, place.functionName, place.pcOffset}];
             for (size_t k = 0; k < place.stallReasonCount; ++k)
                 totals[place.stallReason[k].pcSamplingStallReasonIndex] += place.stallReason[k].samples;
-            std::free(place.functionName);               // CUPTI leaves this to us
         }
         dropped_ += data_.droppedSamples;
         data_.totalNumPcs = 0;

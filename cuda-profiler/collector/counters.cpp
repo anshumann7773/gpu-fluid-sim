@@ -2,7 +2,7 @@
 //
 // The GPU can count only a few things at once, so CUPTI runs a measured launch
 // several times, restoring its memory in between. That is slow. A kernel that is
-// launched often is therefore measured at its 1st, 2nd, 4th, 8th, ... launch only.
+// launched often is therefore measured at its 1st, 4th, 16th, 64th, ... launch only.
 #include "collector.h"
 
 #include <cupti_profiler_host.h>
@@ -45,8 +45,9 @@ private:
     bool worth_measuring(const Launch& launch) {
         int size = 0;
         while (launch.threads >> (size + 1)) ++size;
-        const uint64_t count = ++launches_[{launch.name, size}];
-        return (count & (count - 1)) == 0;             // a power of two
+        uint64_t count = ++launches_[{launch.name, size}];
+        while (count % 4 == 0) count /= 4;
+        return count == 1;                             // a power of four
     }
 
     bool prepare(CUcontext context) {

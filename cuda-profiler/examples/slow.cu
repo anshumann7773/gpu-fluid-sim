@@ -150,7 +150,7 @@ int main(int argc, char** argv) {
     }
     if (chosen("tiny")) {
         std::vector<float> back(BLOCK);
-        for (int repeat = 0; repeat < 2000; ++repeat) {
+        for (int repeat = 0; repeat < 500; ++repeat) {
             tiny<<<1, BLOCK>>>(a);
             // The program waits for every single launch.
             CHECK(cudaMemcpy(back.data(), a, sizeof(float), cudaMemcpyDeviceToHost));
