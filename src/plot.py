@@ -18,6 +18,8 @@ def main():
     spin = np.gradient(uy, axis=1) - np.gradient(ux, axis=0)
     spin = np.ma.array(spin * ny / 100, mask=solid)   # same colours on any grid size
 
+    spin = spin[:, 3:-3]       # the inlet and outlet edges are not real flow
+
     colours = plt.get_cmap("RdBu_r").copy()
     colours.set_bad("black")
     fig, ax = plt.subplots(figsize=(10, 10 * ny / nx + 0.3))

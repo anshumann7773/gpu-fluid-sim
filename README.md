@@ -1,29 +1,85 @@
 # GPU Fluid Simulation + Neural Surrogate
 
-A 2D **Lattice Boltzmann** fluid solver written from scratch in NumPy, C++ and **CUDA**, followed by a **neural surrogate** trained on the simulator's own output.
-
-![Vorticity behind a cylinder](results/vorticity_cpu.png)
-
-*Flow past a cylinder at Re = 100. Red spins anticlockwise, blue clockwise.*
-
+[![checks](https://github.com/anshumann7773/gpu-fluid-sim/actions/workflows/checks.yml/badge.svg)](https://github.com/anshumann7773/gpu-fluid-sim/actions/workflows/checks.yml)
 [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/anshumann7773/gpu-fluid-sim/blob/main/notebooks/colab.ipynb)
 
-| Stage | What | Status |
-|---|---|---|
-| 1 | Reference solver in NumPy | done |
-| 2 | Naive CUDA kernels, one thread per cell | done, GPU timings pending |
-| 3 | Fused kernel, memory layout, two steps per memory trip | done, GPU timings pending |
-| 4 | Neural surrogate | in progress |
+A 2D fluid solver (Lattice Boltzmann method) written from scratch in **CUDA**, optimised past the memory limit of the GPU, and a **neural network** that learns to predict its results.
 
-## Run it
+![Vortices behind a cylinder](results/flow.gif)
 
-```bash
-pip install -r requirements.txt
-make cpu check                  # no GPU needed, takes about 4 minutes
-make cuda && python benchmark.py   # needs an NVIDIA GPU and nvcc
-```
+*Flow past a cylinder at Reynolds number 100, computed by this solver. Red spins anticlockwise, blue clockwise.*
+
+## Results
+
+- **4,843 million cell updates per second** on a Tesla T4, 3.1× the first CUDA version.
+- **44% above the limit** that the T4's measured memory speed sets for ordinary one-step solvers, by computing two time steps per trip to GPU memory.
+- **Every version is checked** against a reference solver, which itself is checked against an exact solution.
+
+![Speed of each version](results/benchmark.png)
+
+| Version | What changes | 400 × 100 | 1600 × 400 | 4096 × 1024 |
+|---|---|---|---|---|
+| NumPy | reference, easy to read | 7 | | |
+| C++ | SIMD, 2 CPU threads | 166 | 122 | 111 |
+| CUDA naive | one kernel per step of the method | 2,686 | 1,467 | 1,548 |
+| CUDA fused, AoS | one kernel, other memory layout | 1,977 | 1,917 | 1,959 |
+| CUDA fused, SoA | one kernel, half the memory traffic | 5,592 | 2,924 | 3,096 |
+| **CUDA two-step** | two time steps in shared memory | **6,267** | **4,798** | **4,843** |
+
+Million cell updates per second (MLUPS), median of 3 runs, single precision. Tesla T4 and Intel Xeon at 2.0 GHz in Google Colab, nvcc 13.0. Raw numbers: [results/benchmark.json](results/benchmark.json).
+
+The CPU has only 2 threads, so the 44× between the C++ solver and the GPU says as much about that small CPU as about the GPU.
+
+## The neural surrogate
+
+In progress.
 
 ## How it works
 
-1. [The Lattice Boltzmann method in simple words](docs/01-how-lbm-works.md)
-2. [The three CUDA versions and why each one is faster](docs/02-cuda-versions.md)
+Each explanation is written in simple words and ends with questions to test yourself.
+
+1. [The Lattice Boltzmann method](docs/01-how-lbm-works.md): how packets of particles on a grid become a fluid
+2. [The CUDA versions](docs/02-cuda-versions.md): why memory is the bottleneck, and how each version moves less data
+
+## Run it
+
+**On a free GPU:** click the Colab badge above, choose a T4 runtime, then *Runtime > Run all*.
+
+**On your own machine:**
+
+```bash
+pip install -r requirements.txt
+make cpu check                       # no GPU needed, about 4 minutes
+make cuda && python benchmark.py     # needs an NVIDIA GPU and nvcc
+```
+
+## How it is tested
+
+| Check | What it proves | Result |
+|---|---|---|
+| Decaying shear wave | the solver has the right viscosity (exact solution known) | 0.10% error |
+| Vortex rhythm behind the cylinder | the wake settles into a steady rhythm at a plausible frequency | Strouhal number 0.195, steady to 0.01% |
+| All versions against NumPy in double precision | the optimisations did not change the physics | largest velocity difference 0.012% |
+| Kernels on the CPU, threads in both orders | no wrong index and no order-dependent result | identical |
+
+A lone cylinder at this Reynolds number has a Strouhal number of about 0.165. Ours is higher because the channel is only 5 diameters tall and wraps around, which squeezes the flow.
+
+The last check runs the real `.cu` files without a GPU, using a small stand-in for the CUDA runtime ([tests/fake_cuda](tests/fake_cuda/cuda_runtime.h)). It runs on every push.
+
+## Project layout
+
+```
+src/lbm_cell.h             the physics of one cell, shared by C++ and CUDA
+src/lbm_cpu.py             reference solver (NumPy)
+src/lbm_cpu.cpp            fast CPU solver (OpenMP + SIMD)
+src/lbm_cuda_naive.cu      stage 2: one kernel per step
+src/lbm_cuda_fused.cu      stage 3: one kernel in total
+src/lbm_cuda_twostep.cu    stage 3: two time steps per launch
+src/bandwidth.cu           measures the GPU's memory speed
+benchmark.py               checks and times every version
+tests/  docs/  notebooks/  tools/  results/
+```
+
+## Limits
+
+2D only, one GPU, and a simple collision model (BGK) that becomes unstable at high Reynolds numbers. The round obstacle is made of square cells, so its surface is slightly rough.

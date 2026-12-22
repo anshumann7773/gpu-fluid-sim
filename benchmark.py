@@ -76,6 +76,7 @@ def measure(version, nx, ny):
 
 
 def main():
+    sys.stdout.reconfigure(line_buffering=True)     # show each line as it happens
     gpu = gpu_name()
     versions = ["cpu"] + (CUDA_VERSIONS if gpu else [])
     result = {
@@ -93,6 +94,7 @@ def main():
                 "--out", "build/timing.bin")
     result["mlups"]["numpy"] = {"400x100": float(numpy["mlups"])}
     for version in versions:
+        print(f"timing {version} ...")
         result["mlups"][version] = {f"{nx}x{ny}": measure(version, nx, ny) for nx, ny in GRIDS}
 
     out = ROOT / "results" / ("benchmark.json" if gpu else "benchmark_cpu_only.json")
