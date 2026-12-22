@@ -41,6 +41,15 @@ build/lbm_cuda_twostep --nx 1600 --ny 400 --steps 120000 --out results/flow.bin
 python src/plot.py results/flow.bin results/vorticity_cuda.png"""),
     ("code", """from IPython.display import Image
 Image("/content/gpu-fluid-sim/results/vorticity_cuda.png")"""),
+    ("markdown", """## 4. Try the neural surrogate
+
+The C++ solver simulates the flow around new random obstacles. The trained network, which
+has never seen them, predicts the same flows. Prints its error and both speeds."""),
+    ("code", """%%bash
+set -e
+cd /content/gpu-fluid-sim
+make build/make_dataset
+python surrogate/evaluate.py --quick"""),
 ]
 
 
