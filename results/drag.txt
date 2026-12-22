@@ -1,0 +1,5 @@
+channel height             drag     lift   Strouhal
+5   diameters             1.752    0.387      0.196
+10  diameters             1.480    0.373      0.173
+20  diameters             1.386    0.348      0.164
+30  diameters             1.381    0.342      0.161
