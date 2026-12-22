@@ -175,8 +175,10 @@ private:
         evaluate.numMetrics = names_.size();
         evaluate.pMetricValues = values.data();
         if (!TRY(cuptiProfilerHostEvaluateToGpuValues(&evaluate))) return;
+        int stack = 0;                                 // what each thread keeps in slow memory
+        cuFuncGetAttribute(&stack, CU_FUNC_ATTRIBUTE_LOCAL_SIZE_BYTES, launch.kernel);
         Line line(file_, "counters");
-        line.add("name", readable(launch.name)).add("threads", launch.threads);
+        line.add("name", readable(launch.name)).add("threads", launch.threads).add("stack_bytes", stack);
         for (size_t i = 0; i < values.size(); ++i) line.add(names_[i], values[i]);
     }
 

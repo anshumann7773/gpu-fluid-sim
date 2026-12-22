@@ -28,7 +28,6 @@ void write(const CUpti_Activity* record) {
                 .add("grid", k.gridX, k.gridY, k.gridZ).add("block", k.blockX, k.blockY, k.blockZ)
                 .add("registers", k.registersPerThread)
                 .add("shared_bytes", k.staticSharedMemory + k.dynamicSharedMemory)
-                .add("stack_bytes", k.localMemoryPerThread)
                 .add("stream", k.streamId).add("id", k.correlationId);
             break;
         }

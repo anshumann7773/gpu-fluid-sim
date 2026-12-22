@@ -29,6 +29,11 @@ def to_fix(recording, line):
     return sorted((item for item in found if item[0] >= 0.01), key=lambda item: -item[0])
 
 
+def notes(recording, line):
+    """What is good to know but costs nothing that the program could save."""
+    return [reason for reason in explain_program(line, recording) if not reason.waste]
+
+
 def as_text(recording):
     line = timeline(recording)
     out = [f"{recording.gpu.get('name', 'GPU')}: {duration(line.total)}, busy {percent(line.busy / line.total)} "
@@ -41,8 +46,10 @@ def as_text(recording):
     if len(recording.kernels) > 20:
         out.append(f"     and {len(recording.kernels) - 20} more")
     fixes = to_fix(recording, line)
+    for note in notes(recording, line):
+        out += ["", f"Note: {note.title}. {note.evidence} {note.advice}"]
     if fixes:
-        out += ["", "Fix first (share of the whole run that this costs, at most):"]
+        out += ["", "Fix first (about how much of the whole run this costs):"]
         for share, kernel, reason in fixes[:5]:
             out.append(f"{percent(share):>4} {kernel.name + ': ' if kernel else ''}{reason.title}")
             out += [f"     {text}" for text in (reason.evidence, reason.advice) if text]
@@ -50,20 +57,20 @@ def as_text(recording):
 
 
 def compare(before, after):
-    """How much faster each kernel became, next to what the first recording promised."""
+    """How much faster each kernel became, next to what the first recording expected."""
     old, new = defaultdict(float), defaultdict(float)
     for times, recording in ((old, before), (new, after)):
         for kernel in recording.kernels:
             times[kernel.name] += kernel.nanoseconds
-    promised = {}
+    expected = {}
     for kernel in before.kernels:
-        promised.setdefault(kernel.name, explain(kernel, before)[0])
-    out = [f"{'kernel':<28}{'before':>10}{'after':>10}{'faster':>9}{'at most':>9}  reason"]
+        expected.setdefault(kernel.name, explain(kernel, before)[0])
+    out = [f"{'kernel':<28}{'before':>10}{'after':>10}{'faster':>9}{'expected':>10}  reason"]
     for name in sorted(old.keys() & new.keys(), key=lambda name: -old[name]):
-        waste = promised[name].waste
+        waste = expected[name].waste
         limit = f"{1 / (1 - waste):.1f}x" if 0 < waste < 0.995 else "-"
         out.append(f"{name:<28}{duration(old[name]):>10}{duration(new[name]):>10}"
-                   f"{old[name] / new[name]:>8.1f}x{limit:>9}  {promised[name].title}")
+                   f"{old[name] / new[name]:>8.1f}x{limit:>10}  {expected[name].title}")
     return "\n".join(out)
 
 
@@ -216,7 +223,8 @@ def as_page(recording, title):
 <title>{escape(title)}</title><style>{STYLE}</style></head><body><main>
 <h1>{escape(title)}</h1><p>{escape(recording.gpu.get("name", "GPU"))}</p>
 <div class="tiles">{"".join(f"<div><strong>{value}</strong>{label}</div>" for value, label in tiles)}</div>
-{f'<h2>Fix first</h2><div class="card"><ol>{fixes}</ol></div><p>The share of the whole run that each one costs, at most.</p>' if fixes else ''}
+{f'<h2>Fix first</h2><div class="card"><ol>{fixes}</ol></div><p>About how much of the whole run each one costs.</p>' if fixes else ''}
+{"".join(f"<p><strong>{escape(note.title)}.</strong> {escape(note.evidence)} {escape(note.advice)}</p>" for note in notes(recording, line))}
 <h2>What the GPU did</h2><div class="card">{draw_timeline(recording, line)}</div>
 <h2>Kernels</h2><div class="head"><span>Name</span><span>Share of kernel time</span><span class="number">Total</span>
 <span class="number">Launches</span><span>Main reason</span></div>

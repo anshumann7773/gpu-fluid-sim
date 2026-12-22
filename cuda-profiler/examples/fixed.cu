@@ -44,11 +44,14 @@ __global__ void uneven_blocks(float* a, int rounds) {
     a[i] = x;
 }
 
-// Each block adds up its own numbers first, in pairs, and then adds once to the total.
+// Each thread adds up 16 numbers and each block its threads' sums, in pairs. Only then
+// does one thread per block add to the total.
 __global__ void one_counter(int* total, const int* b) {
     __shared__ int sum[BLOCK];
     const int t = threadIdx.x;
-    sum[t] = b[thread_number()] + 1;
+    int mine = 0;
+    for (int k = 0; k < 16; ++k) mine += b[(blockIdx.x * 16 + k) * BLOCK + t] + 1;
+    sum[t] = mine;
     for (int half = BLOCK / 2; half > 0; half /= 2) {
         __syncthreads();
         if (t < half) sum[t] += sum[t + half];
@@ -107,7 +110,7 @@ int main(int argc, char** argv) {
         if (run.chosen("double_precision")) double_precision<<<N / BLOCK / 32, BLOCK>>>(a, 256);
         if (run.chosen("different_paths")) different_paths<<<N / BLOCK, BLOCK>>>(a, 512);
         if (run.chosen("uneven_blocks")) uneven_blocks<<<1024, BLOCK>>>(a, same_share);
-        if (run.chosen("one_counter")) one_counter<<<N / BLOCK / 8, BLOCK>>>(result, ints);
+        if (run.chosen("one_counter")) one_counter<<<N / BLOCK / 8 / 16, BLOCK>>>(result, ints);
         if (run.chosen("many_barriers")) many_barriers<<<4096, BLOCK>>>(a, 1000);
         if (run.chosen("small_loads")) small_loads<<<N / BLOCK / 4, BLOCK>>>(a, reinterpret_cast<signed char*>(b));
         if (run.chosen("big_local_array")) big_local_array<<<1024, BLOCK>>>(a, 64);

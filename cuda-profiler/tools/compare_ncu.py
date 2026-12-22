@@ -50,8 +50,8 @@ def main():
             a, b = ours[kernel][METRICS[name]], theirs[kernel][name]
             results[kernel][name] = [a, b]
             large = max(abs(a), abs(b))
-            if large < 0.5:
-                continue                    # both say: nothing
+            if large < (1e7 if name == "memory_read" else 1):
+                continue                    # next to nothing, and other traffic disturbs it
             differences.append(abs(a - b) / large)
             print(f"  {name:<26}{a:>16,.1f}{b:>16,.1f}{100 * (a - b) / large:>11.1f}%")
     differences.sort()

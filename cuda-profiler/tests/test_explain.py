@@ -11,8 +11,9 @@ HEALTHY = {
 }
 
 
-def facts(waiting=None, nanoseconds=1e6, blocks=10_000, **counters):
-    return Facts(HEALTHY | counters, waiting or {"selected": 0.7, "wait": 0.3}, nanoseconds, 6000, blocks, 40)
+def facts(waiting=None, nanoseconds=1e6, blocks=10_000, stack_bytes=0, **counters):
+    return Facts(HEALTHY | counters, waiting or {"selected": 0.7, "wait": 0.3}, nanoseconds, 6000, blocks, 40,
+                 stack_bytes)
 
 
 def first(f):
@@ -27,7 +28,7 @@ def test_healthy_kernel_has_no_reason():
     ("Too short", facts(nanoseconds=3000)),
     ("Too few blocks", facts(blocks=4, cycles_active=1e5)),
     ("Uneven blocks", facts(cycles_active=1e5)),
-    ("Out of registers", facts({"lg_throttle": 0.9}, global_sectors=1e4)),
+    ("Out of registers", facts({"lg_throttle": 0.9}, global_sectors=1e4, stack_bytes=2048)),
     ("Atomic operations on one address", facts(atomics=9e5, atomics_most=8e5)),
     ("Threads of a warp do different things", facts(threads_per_instruction=8)),
     ("Threads wait for each other", facts({"barrier": 0.5, "selected": 0.5})),
@@ -53,5 +54,5 @@ def test_waiting_for_double_precision_is_not_waiting_for_memory():
 
 
 def test_missing_counters_count_as_zero():
-    f = Facts({"memory_busy": None}, {}, 1e6, 6000, 100, 40)
+    f = Facts({"memory_busy": None}, {}, 1e6, 6000, 100, 40, 0)
     assert first(f) is None

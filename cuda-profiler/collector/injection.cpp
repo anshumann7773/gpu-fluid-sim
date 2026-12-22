@@ -17,20 +17,17 @@ namespace {
 Collector* collector = nullptr;
 std::recursive_mutex lock;       // programs may launch kernels from several threads
 
-uint64_t threads_of(CUpti_CallbackId id, const void* params) {
-    const auto product = [](const auto& p) {
+Launch read_launch(CUpti_CallbackId id, const CUpti_CallbackData& call) {
+    const auto threads = [](const auto& p) {
         return uint64_t(p.gridDimX) * p.gridDimY * p.gridDimZ * p.blockDimX * p.blockDimY * p.blockDimZ;
     };
-    switch (id) {
-        case CUPTI_DRIVER_TRACE_CBID_cuLaunchKernel:
-        case CUPTI_DRIVER_TRACE_CBID_cuLaunchKernel_ptsz:
-            return product(*static_cast<const cuLaunchKernel_params*>(params));
-        case CUPTI_DRIVER_TRACE_CBID_cuLaunchKernelEx:
-        case CUPTI_DRIVER_TRACE_CBID_cuLaunchKernelEx_ptsz:
-            return product(*static_cast<const cuLaunchKernelEx_params*>(params)->config);
-        default:
-            return 0;
+    // cuLaunchKernel has a newer form that takes most parameters in a struct.
+    if (id == CUPTI_DRIVER_TRACE_CBID_cuLaunchKernel || id == CUPTI_DRIVER_TRACE_CBID_cuLaunchKernel_ptsz) {
+        const auto& p = *static_cast<const cuLaunchKernel_params*>(call.functionParams);
+        return {call.context, p.f, call.symbolName, threads(p)};
     }
+    const auto& p = *static_cast<const cuLaunchKernelEx_params*>(call.functionParams);
+    return {call.context, p.f, call.symbolName, threads(*p.config)};
 }
 
 void CUPTIAPI on_event(void*, CUpti_CallbackDomain domain, CUpti_CallbackId id, const void* data) {
@@ -44,7 +41,7 @@ void CUPTIAPI on_event(void*, CUpti_CallbackDomain domain, CUpti_CallbackId id, 
                 *static_cast<const CUpti_ModuleResourceData*>(resource.resourceDescriptor));
     } else if (domain == CUPTI_CB_DOMAIN_DRIVER_API) {
         const auto& call = *static_cast<const CUpti_CallbackData*>(data);
-        const Launch launch{call.context, call.symbolName, threads_of(id, call.functionParams)};
+        const Launch launch = read_launch(id, call);
         if (call.callbackSite == CUPTI_API_ENTER) collector->before_launch(launch);
         else collector->after_launch(launch);
     }

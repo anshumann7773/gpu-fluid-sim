@@ -19,7 +19,7 @@ class Reason:
     title: str
     evidence: str
     advice: str
-    waste: float = 0         # share of the kernel's time that this costs, at most
+    waste: float = 0         # about what share of the kernel's time this costs, if known
 
 
 @dataclass
@@ -31,6 +31,7 @@ class Facts:
     launch_cost: float       # nanoseconds the CPU needs to start one kernel
     blocks: float
     processors: int
+    stack_bytes: int         # that each thread keeps in slow memory
 
     def __getattr__(self, name):
         if name in METRICS:
@@ -98,8 +99,9 @@ def idle_processors(f):
 
 
 def stack(f):
-    # The first cache sees requests to global and to local memory. Local memory is the
-    # stack of each thread. It is used when the registers run out.
+    # The first cache sees the traffic to ordinary memory and to the stacks.
+    if not f.stack_bytes:
+        return None
     share = 1 - f.global_sectors / f.l1_sectors if f.l1_sectors else 0
     if share > 0.3 and memory_share(f) > 0.3:
         return Reason(
@@ -253,7 +255,8 @@ def launch_cost(recording):
 def facts(kernel, recording):
     blocks = [launch["grid"][0] * launch["grid"][1] * launch["grid"][2] for launch in kernel.launches]
     return Facts(average(kernel), waiting(kernel), kernel.nanoseconds / len(kernel.launches),
-                 launch_cost(recording), sum(blocks) / len(blocks), recording.gpu.get("processors", 1))
+                 launch_cost(recording), sum(blocks) / len(blocks), recording.gpu.get("processors", 1),
+                 max((counters["stack_bytes"] for counters in kernel.counters), default=0))
 
 
 def explain(kernel, recording):
@@ -300,5 +303,5 @@ def explain_program(line, recording):
             found.append(Reason(
                 "The GPU lowers its clock",
                 f"It runs at {percent(speed)} of its highest speed because of its {' and '.join(causes)} limit.",
-                "Expect timings to vary. Compare versions in the same session, one after the other.", 1 - speed))
+                "Expect timings to vary. Compare versions in the same session, one after the other."))
     return found
