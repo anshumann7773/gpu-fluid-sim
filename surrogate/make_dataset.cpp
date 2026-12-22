@@ -1,7 +1,9 @@
 // Creates training data for the surrogate: many small simulations of the flow
 // around random obstacles. Every CPU core works on its own simulation.
 //
-//   build/make_dataset --count 2000 --seed 1 --shapes train --out data/train.bin
+//   build/make_dataset --count 200 --seed 1 --shapes basic --out data/samples.bin
+//
+// basic = ellipses and rectangles, polygon = irregular shapes with 4 to 7 corners.
 //
 // Input of a sample:  the obstacle and the Reynolds number.
 // Output of a sample: time-averaged ux and uy, and the strength of the
@@ -39,12 +41,48 @@ bool inside(char shape, float dx, float dy, float a, float b, float angle) {
     return u >= -a && u <= a && std::fabs(v) <= b * (a - u) / (2.f * a);     // triangle
 }
 
-std::vector<unsigned char> random_obstacle(Random& random, bool unseen) {
-    const char shape = unseen ? 't' : (random() % 2 ? 'e' : 'r');
+struct Point { float x, y; };
+
+// A closed outline around (0, 0): 4 to 7 corners at random angles and distances.
+// It has no symmetry at all, unlike ellipses and rectangles.
+std::vector<Point> random_polygon(Random& random) {
+    const int corners = 4 + int(random() % 4);
+    const float turn = between(random, 0.f, 2.f * float(M_PI));
+    std::vector<Point> polygon;
+    for (int k = 0; k < corners; ++k) {
+        const float angle = turn + (k + between(random, -0.35f, 0.35f)) * 2.f * float(M_PI) / corners;
+        const float radius = between(random, 5.f, 12.f);
+        polygon.push_back({radius * std::cos(angle), radius * std::sin(angle)});
+    }
+    return polygon;
+}
+
+// Count how often a ray to the right crosses the outline: odd means inside.
+bool inside_polygon(const std::vector<Point>& polygon, float x, float y) {
+    bool inside = false;
+    for (size_t k = 0, j = polygon.size() - 1; k < polygon.size(); j = k++) {
+        const Point p = polygon[k], q = polygon[j];
+        if ((p.y > y) != (q.y > y) && x < (q.x - p.x) * (y - p.y) / (q.y - p.y) + p.x)
+            inside = !inside;
+    }
+    return inside;
+}
+
+std::vector<unsigned char> random_obstacle(Random& random, const std::string& kind) {
+    std::vector<unsigned char> solid(N);
+    if (kind == "polygon") {
+        const std::vector<Point> polygon = random_polygon(random);
+        const float cx = between(random, 40.f, 64.f), cy = NY / 2;
+        for (int y = 0; y < NY; ++y)
+            for (int x = 0; x < NX; ++x)
+                solid[y * NX + x] = inside_polygon(polygon, x - cx, y - cy);
+        return solid;
+    }
+
+    const char shape = kind == "triangle" ? 't' : (random() % 2 ? 'e' : 'r');
     const float a = between(random, 4.f, 10.f), b = between(random, 4.f, 10.f);
     const float angle = between(random, 0.f, 2.f * float(M_PI));
     const float cx = between(random, 40.f, 64.f), cy = NY / 2;
-    std::vector<unsigned char> solid(N);
     for (int y = 0; y < NY; ++y)
         for (int x = 0; x < NX; ++x)
             solid[y * NX + x] = inside(shape, x - cx, y - cy, a, b, angle);
@@ -103,7 +141,7 @@ void simulate(Sample& s) {
 
 int main(int argc, char** argv) {
     int count = 100, seed = 1;
-    std::string out = "data/samples.bin", shapes = "train";
+    std::string out = "data/samples.bin", shapes = "basic";
     for (int k = 1; k + 1 < argc; k += 2) {
         const std::string key = argv[k], value = argv[k + 1];
         if (key == "--count") count = std::stoi(value);
@@ -115,8 +153,8 @@ int main(int argc, char** argv) {
             return 1;
         }
     }
-    if (shapes != "train" && shapes != "unseen") {
-        std::fprintf(stderr, "--shapes must be train or unseen\n");
+    if (shapes != "basic" && shapes != "polygon" && shapes != "triangle") {
+        std::fprintf(stderr, "--shapes must be basic, polygon or triangle\n");
         return 1;
     }
 
@@ -126,7 +164,7 @@ int main(int argc, char** argv) {
     std::vector<Sample> samples(count);
     for (Sample& s : samples) {
         s.reynolds = between(random, 20.f, 150.f);
-        s.solid = random_obstacle(random, shapes == "unseen");
+        s.solid = random_obstacle(random, shapes);
     }
 
     const auto start = std::chrono::steady_clock::now();

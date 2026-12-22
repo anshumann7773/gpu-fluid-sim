@@ -5,10 +5,14 @@ import numpy as np
 import torch
 
 DATA = Path(__file__).resolve().parent.parent / "data"
-TRAIN = [DATA / f"seen_{seed}.bin" for seed in range(11, 18)]
-VALIDATION = [DATA / "seen_18.bin"]      # watched during training
-TEST = [DATA / "seen_19.bin"]            # used once, for the final numbers
-UNSEEN = [DATA / "unseen.bin"]           # triangles, never shown during training
+TRAIN = ([DATA / f"basic_{seed}.bin" for seed in range(11, 18)]
+         + [DATA / f"polygon_{seed}.bin" for seed in range(31, 38)])
+VALIDATION = [DATA / "basic_18.bin", DATA / "polygon_38.bin"]    # watched during training
+TEST = {                                                         # only for the final numbers
+    "ellipses and rectangles": [DATA / "basic_19.bin"],
+    "irregular polygons": [DATA / "polygon_39.bin"],
+    "triangles (never trained on)": [DATA / "triangle_2.bin"],
+}
 
 
 def load(*paths):
@@ -30,30 +34,44 @@ def load_file(path):
 
 
 def distance_to_obstacle(solid):
-    """For every cell, the distance to the nearest solid cell.
+    """For every cell, the distance to the nearest solid cell. Input: (n, ny, nx).
 
     A plain 0/1 mask tells a cell nothing until the network has looked far enough
     to see the obstacle. The distance gives every cell that information at once.
+
+    Comparing every cell with every solid cell is slow. Pythagoras splits the
+    search: first the nearest solid cell within each row, then the best row.
     """
-    ny, nx = solid.shape
-    y, x = np.mgrid[0:ny, 0:nx]
-    sy, sx = np.nonzero(solid)
-    dy = np.abs(y[..., None] - sy)
-    dy = np.minimum(dy, ny - dy)               # top and bottom are connected
-    dx = x[..., None] - sx
-    return np.sqrt((dx * dx + dy * dy).min(axis=-1)).astype(np.float32)
-
-
-def make_inputs(reynolds, solid):
-    """Four input channels: obstacle, distance to it, Reynolds number, x position."""
     n, ny, nx = solid.shape
-    inputs = np.empty((n, 4, ny, nx), dtype=np.float32)
-    for k in range(n):
-        inputs[k, 0] = solid[k]
-        inputs[k, 1] = distance_to_obstacle(solid[k]) / 32
-        inputs[k, 2] = np.log(reynolds[k] / 55)      # 55 is the middle of 20..150 in log scale
-        inputs[k, 3] = np.linspace(-1, 1, nx)
-    return torch.from_numpy(inputs)
+    x = torch.arange(nx, device=solid.device, dtype=torch.float32)
+    y = torch.arange(ny, device=solid.device, dtype=torch.float32)
+
+    # Along each row: the last solid cell to the left, and the next one to the right.
+    far = 1e4
+    left = torch.where(solid, x, -far).cummax(dim=2).values
+    right = torch.where(solid, x, far).flip(2).cummin(dim=2).values.flip(2)
+    in_row = torch.minimum(x - left, right - x) ** 2
+
+    # Across rows. Top and bottom are connected, so rows are never far apart.
+    dy = (y[:, None] - y).abs()
+    dy = torch.minimum(dy, ny - dy) ** 2
+    nearest = torch.full_like(in_row, torch.inf)
+    for row in solid.any(dim=2).any(dim=0).nonzero().flatten().tolist():   # skip empty rows
+        nearest = torch.minimum(nearest, in_row[:, row, None, :] + dy[:, row, None])
+    return nearest.sqrt()
+
+
+def make_inputs(reynolds, solid, device="cpu"):
+    """Four input channels: obstacle, distance to it, Reynolds number, x position."""
+    solid = torch.as_tensor(solid, device=device)
+    reynolds = torch.as_tensor(reynolds, device=device)
+    n, ny, nx = solid.shape
+    inputs = torch.empty((n, 4, ny, nx), device=device)
+    inputs[:, 0] = solid
+    inputs[:, 1] = distance_to_obstacle(solid) / 32
+    inputs[:, 2] = torch.log(reynolds / 55)[:, None, None]   # 55: middle of 20..150 in log scale
+    inputs[:, 3] = torch.linspace(-1, 1, nx, device=device)
+    return inputs
 
 
 def make_targets(fields):

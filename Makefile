@@ -8,9 +8,10 @@ HEADERS := $(wildcard src/*.h)
 CUDA    := $(addprefix build/,lbm_cuda_naive lbm_cuda_fused lbm_cuda_fused_aos \
              lbm_cuda_twostep bandwidth)
 
-# Simulated flows for the surrogate, 200 per file. Seeds 11-17 are for training,
-# 18 for validation, 19 for the final test. "unseen" has shapes never trained on.
-DATA := $(patsubst %,data/seen_%.bin,11 12 13 14 15 16 17 18 19) data/unseen.bin
+# Simulated flows for the surrogate, 200 per file. In each kind, the last two seeds
+# are for validation and testing. Triangles are never used for training.
+DATA := $(patsubst %,data/basic_%.bin,11 12 13 14 15 16 17 18 19) \
+        $(patsubst %,data/polygon_%.bin,31 32 33 34 35 36 37 38 39) data/triangle_2.bin
 
 .PHONY: cpu cuda data check clean
 cpu: build/lbm_cpu
@@ -30,11 +31,10 @@ build/make_dataset: surrogate/make_dataset.cpp $(HEADERS) | build results
 	@mkdir -p data
 	$(CXX) $(CXXFLAGS) -Isrc $< -o $@
 
-data/seen_%.bin: build/make_dataset
-	build/make_dataset --count 200 --seed $* --shapes train --out $@
-
-data/unseen.bin: build/make_dataset
-	build/make_dataset --count 200 --seed 2 --shapes unseen --out $@
+# The name says what is in the file: data/<kind>_<seed>.bin
+data/%.bin: build/make_dataset
+	build/make_dataset --count 200 --shapes $(word 1,$(subst _, ,$*)) \
+	  --seed $(word 2,$(subst _, ,$*)) --out $@
 
 build/lbm_cuda_fused_aos: src/lbm_cuda_fused.cu $(HEADERS) | build results
 	$(NVCC) $(NVFLAGS) -DLAYOUT_AOS $< -o $@

@@ -1,28 +1,41 @@
 {
-  "known shapes": {
+  "ellipses and rectangles": {
     "samples": 200,
     "surrogate": {
-      "velocity_median": 0.0674973726272583,
-      "velocity_90th_percentile": 0.127760648727417,
-      "fluctuation": 0.06295710802078247
+      "velocity_median": 0.049444377422332764,
+      "velocity_90th_percentile": 0.08543426543474197,
+      "fluctuation": 0.0394778810441494
     },
     "nearest training sample": {
-      "velocity_median": 0.336014062166214,
-      "velocity_90th_percentile": 0.5536672472953796,
-      "fluctuation": 0.38336852192878723
+      "velocity_median": 0.3413379490375519,
+      "velocity_90th_percentile": 0.5869775414466858,
+      "fluctuation": 0.37828129529953003
     }
   },
-  "unseen shapes": {
+  "irregular polygons": {
     "samples": 200,
     "surrogate": {
-      "velocity_median": 0.43160587549209595,
-      "velocity_90th_percentile": 0.6971367597579956,
-      "fluctuation": 0.32031336426734924
+      "velocity_median": 0.06150489300489426,
+      "velocity_90th_percentile": 0.11018215864896774,
+      "fluctuation": 0.05530662089586258
     },
     "nearest training sample": {
-      "velocity_median": 0.6448137164115906,
-      "velocity_90th_percentile": 0.9257199168205261,
-      "fluctuation": 0.4515543580055237
+      "velocity_median": 0.4694090783596039,
+      "velocity_90th_percentile": 0.7267442345619202,
+      "fluctuation": 0.4023774266242981
+    }
+  },
+  "triangles (never trained on)": {
+    "samples": 200,
+    "surrogate": {
+      "velocity_median": 0.12082242965698242,
+      "velocity_90th_percentile": 0.2195144146680832,
+      "fluctuation": 0.09246665239334106
+    },
+    "nearest training sample": {
+      "velocity_median": 0.5980686545372009,
+      "velocity_90th_percentile": 0.9256495237350464,
+      "fluctuation": 0.45722272992134094
     }
   }
 }
