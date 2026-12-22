@@ -44,7 +44,7 @@ def main():
     ax = fig.add_axes((0, 0, 1, 1))
     ax.axis("off")
     image = ax.imshow(frames[0], origin="lower", cmap=colours, vmin=-0.02, vmax=0.02,
-                      interpolation="bilinear")
+                      interpolation="bilinear", aspect="auto")
     animation = FuncAnimation(fig, lambda k: [image.set_data(frames[k])], frames=FRAMES)
     animation.save(ROOT / "results/flow.gif", writer=PillowWriter(fps=19))
 
