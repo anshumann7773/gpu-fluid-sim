@@ -96,7 +96,17 @@ The lesson: a good error on familiar cases says little about unfamiliar ones, an
 
 In our first version it was only 17×. The network was just as fast, but computing the distance image took 31 ms, four times as long as the network itself. It compared every cell with every solid cell. The new version uses Pythagoras to split the search: first the nearest solid cell within each row, then the best row. The result is the same (`tests/check_surrogate_inputs.py`), and it runs on the GPU too.
 
-**On a Tesla T4** the speed is being measured again.
+**On a Tesla T4**, input preparation included:
+
+| | Time per flow |
+|---|---|
+| CUDA solver at its best measured speed (calculated) | 105 ms |
+| Surrogate, one flow at a time | 6.2 ms (17× faster) |
+| Surrogate, 64 flows at a time | 0.87 ms (120× faster) |
+
+Give both numbers, not only the 120×. A single flow does not fill the GPU, so most of it sits idle. The first version took about 53 ms per flow here, nearly all of it for preparing the input on the CPU.
+
+The solver's time is calculated: 16,384 cells × 40,000 steps ÷ 6,267 MLUPS. That speed is the best we measured, on a slightly larger grid, so the real solver would probably be slower.
 
 **The cost:** about 35 minutes for the training and validation simulations and 42 minutes of training.
 

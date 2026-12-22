@@ -52,9 +52,9 @@ The solver needs 40,000 time steps to find the average flow around one obstacle.
 | C++ solver | 671 ms |
 | Surrogate, from obstacle to finished flow | 9 ms (about 75× faster) |
 
-The speed on a T4 is being measured again, because preparing the input now also runs on the GPU.
+**On a Tesla T4** the surrogate takes 6.2 ms for a single flow, or 0.87 ms per flow when it computes 64 at once. The fair opponent there is our own CUDA solver, which would need at least 105 ms per flow. So the surrogate is about 17× faster for one flow and 120× faster for many. The 105 ms is calculated from the solver's best measured speed, not timed on this small grid.
 
-Creating the simulations and training took about 77 minutes on the 4-thread CPU, so the surrogate pays off there after roughly 7,000 predictions. Raw numbers: [errors](results/surrogate_error.json), [CPU speed](results/surrogate_speed_cpu.json).
+Creating the simulations and training took about 77 minutes on the 4-thread CPU, so the surrogate pays off there after roughly 7,000 predictions. Raw numbers: [errors](results/surrogate_error.json), [CPU speed](results/surrogate_speed_cpu.json), [T4 speed](results/surrogate_speed_cuda.json).
 
 ## Try it in the browser
 
