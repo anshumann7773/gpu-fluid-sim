@@ -4,7 +4,8 @@ cat > nvcc-lines <<'X'
 exec nvcc -lineinfo "$@"
 X
 chmod +x nvcc-lines
-for r in gpu-fluid-sim cuda-llm-engine cuda-ai-compiler; do [ -d $r ] || git clone -q --depth 1 https://github.com/anshumann7773/$r; done
+[ -d cuda-ai-compiler ] || git clone -q --depth 1 -b claude/project-thread-2kvux5 https://github.com/anshumann7773/cuda-llm-engine cuda-ai-compiler
+for r in gpu-fluid-sim cuda-llm-engine; do [ -d $r ] || git clone -q --depth 1 https://github.com/anshumann7773/$r; done
 export PYTHONPATH=$P/../cuda-profiler
 prof() { n=$1; shift; date +%T; echo "#### $n"; timeout 600 python -m profiler run --out /content/p/$n -- "$@" 2>&1 | tail -45; }
 cd /content/gpu-fluid-sim; make cuda NVFLAGS="-O3 -std=c++17 -lineinfo" 2>&1 | grep -i error
