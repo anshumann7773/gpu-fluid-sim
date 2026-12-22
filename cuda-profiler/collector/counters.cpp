@@ -11,6 +11,7 @@
 #include <cupti_target.h>
 
 #include <map>
+#include <set>
 #include <sstream>
 #include <vector>
 
@@ -72,17 +73,23 @@ private:
         if (!TRY(cuptiProfilerHostInitialize(&host))) return false;
         host_ = host.pHostObject;
 
-        // profiler/metrics.py chooses the metrics. Some exist only on some chips.
+        // profiler/metrics.py chooses the metrics. Some exist only on some chips, and
+        // asking for an unknown one would make CUPTI refuse all that follow.
+        const std::set<std::string> known = known_metrics();
         const char* wanted = std::getenv("PROFILER_METRICS");
         std::istringstream names(wanted ? wanted : "gpu__time_duration.sum");
         for (std::string name; std::getline(names, name, ',');) {
+            if (!known.count(name.substr(0, name.find('.')))) {
+                Line(file_, "missing").add("metric", name);
+                continue;
+            }
             const char* pointer = name.c_str();
             SIZED(CUpti_Profiler_Host_ConfigAddMetrics_Params, add);
             add.pHostObject = host_;
             add.ppMetricNames = &pointer;
             add.numMetrics = 1;
-            if (cuptiProfilerHostConfigAddMetrics(&add) == CUPTI_SUCCESS) metrics_.push_back(name);
-            else Line(file_, "missing").add("metric", name);
+            if (!TRY(cuptiProfilerHostConfigAddMetrics(&add))) return false;
+            metrics_.push_back(name);
         }
         for (const std::string& name : metrics_) names_.push_back(name.c_str());
 
@@ -114,6 +121,18 @@ private:
         if (!TRY(cuptiRangeProfilerGetCounterDataSize(&data))) return false;
         data_.resize(data.counterDataSize);
         return true;
+    }
+
+    std::set<std::string> known_metrics() {
+        std::set<std::string> known;
+        for (int type = 0; type < CUPTI_METRIC_TYPE__COUNT; ++type) {
+            SIZED(CUpti_Profiler_Host_GetBaseMetrics_Params, base);
+            base.pHostObject = host_;
+            base.metricType = CUpti_MetricType(type);
+            if (cuptiProfilerHostGetBaseMetrics(&base) != CUPTI_SUCCESS) continue;
+            known.insert(base.ppMetricNames, base.ppMetricNames + base.numMetrics);
+        }
+        return known;
     }
 
     bool begin() {

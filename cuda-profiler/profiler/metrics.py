@@ -7,8 +7,8 @@ a processor (SM), and starts at most one instruction per clock cycle.
 METRICS = {
     "time": "gpu__time_duration.sum",                                   # nanoseconds
     # Memory
-    "memory_read": "dram__read_bytes.sum",
-    "memory_written": "dram__write_bytes.sum",
+    "memory_read": "dram__bytes_read.sum",
+    "memory_written": "dram__bytes_write.sum",
     "memory_busy": "dram__throughput.avg.pct_of_peak_sustained_elapsed",
     "l2_busy": "lts__throughput.avg.pct_of_peak_sustained_elapsed",
     "l2_sectors": "lts__t_sectors.sum",
