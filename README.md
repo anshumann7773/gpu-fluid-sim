@@ -3,7 +3,7 @@
 [![checks](https://github.com/anshumann7773/gpu-fluid-sim/actions/workflows/checks.yml/badge.svg)](https://github.com/anshumann7773/gpu-fluid-sim/actions/workflows/checks.yml)
 [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/anshumann7773/gpu-fluid-sim/blob/main/notebooks/colab.ipynb)
 
-A 2D fluid solver (Lattice Boltzmann method) written from scratch in **CUDA**, optimised past the memory limit of the GPU, and a **neural network** that learns to predict its results.
+A 2D fluid solver (Lattice Boltzmann method) written from scratch in **CUDA**, optimised past the memory limit of the GPU, and a **neural network** that learned to predict its results.
 
 ![Vortices behind a cylinder](results/flow.gif)
 
@@ -32,7 +32,26 @@ The CPU has only 2 threads, so the 44× between the C++ solver and the GPU says 
 
 ## The neural surrogate
 
-In progress.
+The solver needs 40,000 time steps to find the average flow around one obstacle. A small U-Net (920,000 weights) learns from 1,400 finished simulations and predicts that average flow in a single pass.
+
+![Simulation and surrogate side by side](results/surrogate.png)
+
+*Typical and bad cases (median and 90th percentile of the error), not the best ones.*
+
+| Median error of the velocity disturbance | Surrogate | Most similar training flow |
+|---|---|---|
+| Ellipses and rectangles, not in the training data | **6.7%** | 33.6% |
+| Triangles, a shape it never saw | **43%** | 64% |
+
+**It does not generalise to triangles.** In the last row the wake bends upwards, but the network draws it almost straight. My best guess, not tested yet: ellipses and rectangles look the same after a 180° turn, so their tilt alone tells which way the wake bends. For triangles that rule does not work. More kinds of shapes in the training data would be the first thing to try.
+
+| Time per flow, same 4 CPU threads | |
+|---|---|
+| C++ solver | 665 ms |
+| Surrogate, including input preparation | 39 ms (17× faster) |
+| Surrogate, network only | 8 ms |
+
+Creating the training simulations and training took about 40 minutes on that machine, so the surrogate pays off after roughly 4,000 predictions. Raw numbers: [errors](results/surrogate_error.json), [speed](results/surrogate_speed_cpu.json).
 
 ## How it works
 
@@ -40,6 +59,7 @@ Each explanation is written in simple words and ends with questions to test your
 
 1. [The Lattice Boltzmann method](docs/01-how-lbm-works.md): how packets of particles on a grid become a fluid
 2. [The CUDA versions](docs/02-cuda-versions.md): why memory is the bottleneck, and how each version moves less data
+3. [The neural surrogate](docs/03-neural-surrogate.md): what it learns, how we measure it honestly, and where it fails
 
 ## Run it
 
@@ -51,6 +71,14 @@ Each explanation is written in simple words and ends with questions to test your
 pip install -r requirements.txt
 make cpu check                       # no GPU needed, about 4 minutes
 make cuda && python benchmark.py     # needs an NVIDIA GPU and nvcc
+```
+
+The surrogate also needs PyTorch (`pip install torch`). The trained weights are included.
+
+```bash
+make build/make_dataset && python surrogate/evaluate.py --quick     # try it on new obstacles
+make data                                                           # all 2,000 simulations, about 20 minutes
+python surrogate/train.py --minutes 21 && python surrogate/evaluate.py
 ```
 
 ## How it is tested
@@ -76,10 +104,11 @@ src/lbm_cuda_naive.cu      stage 2: one kernel per step
 src/lbm_cuda_fused.cu      stage 3: one kernel in total
 src/lbm_cuda_twostep.cu    stage 3: two time steps per launch
 src/bandwidth.cu           measures the GPU's memory speed
+surrogate/                 training data, network, training, evaluation, weights
 benchmark.py               checks and times every version
 tests/  docs/  notebooks/  tools/  results/
 ```
 
 ## Limits
 
-2D only, one GPU, and a simple collision model (BGK) that becomes unstable at high Reynolds numbers. The round obstacle is made of square cells, so its surface is slightly rough.
+2D only, one GPU, and a simple collision model (BGK) that becomes unstable at high Reynolds numbers. The round obstacle is made of square cells, so its surface is slightly rough. The surrogate knows one obstacle at a time, in one channel size, at Reynolds numbers from 20 to 150.

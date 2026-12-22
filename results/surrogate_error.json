@@ -1,0 +1,28 @@
+{
+  "known shapes": {
+    "samples": 200,
+    "surrogate": {
+      "velocity_median": 0.0674973726272583,
+      "velocity_90th_percentile": 0.127760648727417,
+      "fluctuation": 0.06295710802078247
+    },
+    "nearest training sample": {
+      "velocity_median": 0.336014062166214,
+      "velocity_90th_percentile": 0.5536672472953796,
+      "fluctuation": 0.38336852192878723
+    }
+  },
+  "unseen shapes": {
+    "samples": 200,
+    "surrogate": {
+      "velocity_median": 0.43160587549209595,
+      "velocity_90th_percentile": 0.6971367597579956,
+      "fluctuation": 0.32031336426734924
+    },
+    "nearest training sample": {
+      "velocity_median": 0.6448137164115906,
+      "velocity_90th_percentile": 0.9257199168205261,
+      "fluctuation": 0.4515543580055237
+    }
+  }
+}
