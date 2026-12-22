@@ -1,10 +1,9 @@
 {
   "device": "cpu",
-  "input_preparation_ms_per_flow_cpu": 30.695420562494746,
-  "surrogate_ms_per_flow_batch_1": 8.227825500171093,
-  "surrogate_ms_per_flow_batch_64": 11.194385218747271,
-  "cpp_solver_ms_per_flow": 665.0,
+  "surrogate_ms_per_flow_batch_1": 8.66105549994245,
+  "surrogate_ms_per_flow_batch_64": 10.83000427342995,
+  "cpp_solver_ms_per_flow": 671.0,
   "cpp_solver_threads": 4,
   "new_flows": 32,
-  "new_flows_velocity_error_median": 0.0610019788146019
+  "new_flows_velocity_error_median": 0.04647497087717056
 }

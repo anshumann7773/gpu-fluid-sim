@@ -1,6 +1,6 @@
 """Measures the trained surrogate: python surrogate/evaluate.py [--quick]
 
-Reports the error on obstacles of known kinds and on a kind it has never seen,
+Reports the error on new obstacles, including a kind it was never trained on,
 next to a simple baseline, and compares its speed with the C++ solver on the
 same machine. Also draws results/surrogate.png.
 """
@@ -18,13 +18,13 @@ import matplotlib.pyplot as plt
 import numpy as np
 import torch
 
-from data import TEST, TRAIN, UNSEEN, load, make_inputs, make_targets
+from data import TEST, TRAIN, load, make_inputs, make_targets
 from model import UNet
 from train import predict, relative_error
 
 ROOT = Path(__file__).resolve().parent.parent
 CELLS, STEPS = 256 * 64, 40_000          # of one simulation in make_dataset.cpp
-MAX_ERROR = 0.25                         # --quick fails above this
+MAX_ERROR = 0.15                         # --quick fails above this
 
 
 def nearest_sample(train_x, train_y, x):
@@ -47,16 +47,14 @@ def summary(prediction, target):
     }
 
 
-def seconds_per_flow(model, x, device, batch):
-    """Median of 20 runs, after some runs to warm up."""
-    x = x[:batch].to(device)
+def seconds_per_flow(model, reynolds, solid, device, batch):
+    """From obstacle to finished flow, input preparation included. Median of 20 runs."""
+    reynolds, solid = np.resize(reynolds, batch), np.resize(solid, (batch, *solid.shape[1:]))
     times = []
     with torch.no_grad():
-        for _ in range(25):
+        for _ in range(25):                    # the first 5 only warm up
             start = time.perf_counter()
-            model(x)
-            if device == "cuda":
-                torch.cuda.synchronize()
+            model(make_inputs(reynolds, solid, device)).cpu()
             times.append(time.perf_counter() - start)
     return float(np.median(times[5:])) / batch
 
@@ -74,18 +72,14 @@ def measure_speed(model, device):
     """Surrogate and solver on this machine, and the surrogate's error on the new flows."""
     path, solver_seconds = simulate_new_flows()
     reynolds, solid, fields = load(path)
-    start = time.perf_counter()
     x = make_inputs(reynolds, solid)
-    preparation_seconds = (time.perf_counter() - start) / len(x)
     y = make_targets(fields)
     error = relative_error(predict(model, x, device), y).median().item()
-    many = x.repeat(64 // len(x) + 1, 1, 1, 1)
 
     result = {
         "device": device if device == "cpu" else torch.cuda.get_device_name(),
-        "input_preparation_ms_per_flow_cpu": 1000 * preparation_seconds,
-        "surrogate_ms_per_flow_batch_1": 1000 * seconds_per_flow(model, x, device, 1),
-        "surrogate_ms_per_flow_batch_64": 1000 * seconds_per_flow(model, many, device, 64),
+        "surrogate_ms_per_flow_batch_1": 1000 * seconds_per_flow(model, reynolds, solid, device, 1),
+        "surrogate_ms_per_flow_batch_64": 1000 * seconds_per_flow(model, reynolds, solid, device, 64),
         "cpp_solver_ms_per_flow": 1000 * solver_seconds,
         "cpp_solver_threads": len(os.sched_getaffinity(0)),
         "new_flows": len(x),
@@ -114,8 +108,9 @@ def draw(examples, path):
             ax.imshow(np.ma.array(image, mask=example["solid"]), origin="lower",
                       cmap=colours, vmin=low, vmax=high)
             ax.set(xticks=[], yticks=[])
-        row[0].set_ylabel(example["label"], fontsize=9)
-    for ax, title in zip(axes[0], ["Simulation (average ux / inlet speed)", "Neural surrogate", "Difference"]):
+        row[0].set_ylabel(example["label"], fontsize=9, rotation=0, ha="right", va="center")
+    titles = ["Simulation (average ux / inlet speed)", "Neural surrogate", "Difference"]
+    for ax, title in zip(axes[0], titles):
         ax.set_title(title, fontsize=11)
     fig.colorbar(axes[0, 0].images[0], ax=axes[:, :2], shrink=0.8)
     fig.colorbar(axes[0, 2].images[0], ax=axes[:, 2], shrink=0.8)
@@ -128,7 +123,7 @@ def measure_error(model, device):
     train_x, train_y = make_inputs(reynolds, solid), make_targets(fields)
 
     errors, examples = {}, []
-    for name, paths in {"known shapes": TEST, "unseen shapes": UNSEEN}.items():
+    for name, paths in TEST.items():
         reynolds, solid, fields = load(*paths)
         x, y = make_inputs(reynolds, solid), make_targets(fields)
         prediction = predict(model, x, device)
@@ -141,7 +136,7 @@ def measure_error(model, device):
         order = relative_error(prediction, y).argsort()
         for title, quantile in (("typical", 0.5), ("bad", 0.9)):
             k = int(order[int(quantile * (len(order) - 1))])
-            examples.append({"label": f"{name}\n{title} case\nRe = {reynolds[k]:.0f}",
+            examples.append({"label": f"{name.split(' (')[0].replace(' and ', '\nand ')}\n{title} case\nRe = {reynolds[k]:.0f}",
                              "solid": solid[k], "target": y[k].numpy(),
                              "prediction": prediction[k].numpy()})
     draw(examples, ROOT / "results/surrogate.png")
