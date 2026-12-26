@@ -121,3 +121,5 @@ tests/  docs/  notebooks/  tools/  results/
 ## Limits
 
 2D only, one GPU, and a simple collision model (BGK) that becomes unstable at high Reynolds numbers. The round obstacle is made of square cells, so its surface is slightly rough. The surrogate knows one obstacle at a time, in one channel size, at Reynolds numbers from 20 to 150.
+
+I built this project with the help of an AI coding assistant.
